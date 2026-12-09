@@ -21,11 +21,17 @@ public class CloudinaryImageStorageService : IImageStorageService
         "image/jpeg", "image/pjpeg", "image/png"
     };
 
-    private const string ProfileFolder = "academicsentinel/profiles";
-    private const string RoomFolder    = "academicsentinel/rooms";
+    private readonly string ProfileFolder;
+    private readonly string RoomFolder;
 
     public CloudinaryImageStorageService(IConfiguration configuration)
     {
+        var folder = (configuration["Cloudinary:Folder"] ?? "academicsentinel").Trim('/');
+        if (!System.Text.RegularExpressions.Regex.IsMatch(folder, @"^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$"))
+            throw new InvalidOperationException("Cloudinary:Folder must contain only folder names, slashes, letters, numbers, underscores, or hyphens.");
+        ProfileFolder = $"{folder}/profiles";
+        RoomFolder = $"{folder}/rooms";
+
         var url = Environment.GetEnvironmentVariable("CLOUDINARY_URL")
                   ?? configuration["Cloudinary:Url"];
         if (string.IsNullOrWhiteSpace(url))
@@ -37,16 +43,16 @@ public class CloudinaryImageStorageService : IImageStorageService
         // (where it gets swallowed as a 500 with no body).
         if (!url.StartsWith("cloudinary://", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(
-                $"CLOUDINARY_URL must start with 'cloudinary://'. Got: '{url.Substring(0, Math.Min(20, url.Length))}...'.");
+                "CLOUDINARY_URL must start with 'cloudinary://'.");
 
         try
         {
             _cloudinary = new Cloudinary(url) { Api = { Secure = true } };
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             throw new InvalidOperationException(
-                $"Failed to initialize Cloudinary client. CLOUDINARY_URL format appears invalid. Inner: {ex.Message}", ex);
+                "Failed to initialize Cloudinary client. Check the CLOUDINARY_URL format.");
         }
     }
 

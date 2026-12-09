@@ -69,4 +69,8 @@
 		</Compile>
 	</ItemGroup>
 
+	<ItemGroup>
+		<None Update="server.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+	</ItemGroup>
+
 </Project>

@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: academic-sentinel-testing
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: codex/deploy-render-neon
+    rootDir: AcademicSentinel.Server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: JWT_KEY
+        generateValue: true
+      - key: JWT_ISSUER
+        value: AcademicSentinelServer
+      - key: JWT_AUDIENCE
+        value: AcademicSentinelClients
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: Cloudinary__Folder
+        value: academicsentinel-testing

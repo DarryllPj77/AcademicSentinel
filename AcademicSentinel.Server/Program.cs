@@ -28,23 +28,9 @@ if (!string.IsNullOrEmpty(port))
 // Npgsql wants key/value form, so translate when needed. Falls back to
 // appsettings.json for local development.
 // ---------------------------------------------------------------------------
-string? connectionString =
+var connectionString = DatabaseConnectionConfiguration.Resolve(
     Environment.GetEnvironmentVariable("DATABASE_URL")
-    ?? builder.Configuration.GetConnectionString("DefaultConnection");
-
-if (!string.IsNullOrEmpty(connectionString) &&
-    (connectionString.StartsWith("postgres://") || connectionString.StartsWith("postgresql://")))
-{
-    var uri = new Uri(connectionString);
-    var userInfo = uri.UserInfo.Split(':', 2);
-    connectionString =
-        $"Host={uri.Host};Port={(uri.Port > 0 ? uri.Port : 5432)};" +
-        $"Database={uri.AbsolutePath.TrimStart('/')};" +
-        $"Username={Uri.UnescapeDataString(userInfo[0])};" +
-        $"Password={(userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty)};" +
-        // Render's managed Postgres requires SSL; trust their self-signed cert.
-        "SSL Mode=Require;Trust Server Certificate=true";
-}
+    ?? builder.Configuration.GetConnectionString("DefaultConnection"));
 
 // ---------------------------------------------------------------------------
 // JWT — secrets must come from env in production, never from appsettings.json
@@ -58,6 +44,11 @@ var jwtAudience = Environment.GetEnvironmentVariable("JWT_AUDIENCE")
 
 if (string.IsNullOrWhiteSpace(jwtKey))
     throw new InvalidOperationException("JWT signing key not configured (set JWT_KEY env var).");
+
+// AuthController issues tokens from IConfiguration; validation must use the same values.
+builder.Configuration["Jwt:Key"] = jwtKey;
+builder.Configuration["Jwt:Issuer"] = jwtIssuer;
+builder.Configuration["Jwt:Audience"] = jwtAudience;
 
 var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
 
@@ -278,13 +269,18 @@ var app = builder.Build();
 // for SignalR negotiation and any URL generation).
 // MUST run before authentication.
 // ---------------------------------------------------------------------------
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-    // PaaS proxies are not in our network — clear the safe-list defaults.
-    KnownIPNetworks = { },
-    KnownProxies = { }
-});
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+// Empty collection initializers do not clear the framework's loopback defaults.
+// The container is reached through Render's edge proxy, which terminates TLS.
+if (builder.Environment.IsProduction())
+{
+    forwardedHeadersOptions.KnownIPNetworks.Clear();
+    forwardedHeadersOptions.KnownProxies.Clear();
+}
+app.UseForwardedHeaders(forwardedHeadersOptions);
 
 // ---------------------------------------------------------------------------
 // Startup diagnostics — surface which storage backend is wired up so the

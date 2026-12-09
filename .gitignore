@@ -383,3 +383,6 @@ FodyWeavers.xsd
 .env.*.local
 *.env
 !.env.example
+
+# Per-machine desktop server selection.
+AcademicSentinel.Client/server.json

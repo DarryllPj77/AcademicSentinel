@@ -19,7 +19,7 @@ RUN dotnet publish "AcademicSentinel.Server.csproj" \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
-# DigitalOcean configurations
+# Container defaults; Program.cs honors Render's PORT when supplied.
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_URLS=http://0.0.0.0:8080 \
     DOTNET_RUNNING_IN_CONTAINER=true \

@@ -10,6 +10,21 @@ namespace AcademicSentinel.Client
         {
             base.OnStartup(e);
 
+            try
+            {
+                _ = ApiEndpoints.BaseUrl;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "The server configuration could not be loaded. Check server.json beside AcademicSentinel.exe " +
+                    "and the ACADEMIC_SENTINEL_SERVER_URL environment variable.\n\n" +
+                    (ex.InnerException ?? ex).Message,
+                    "Academic Sentinel", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
             var consent = new ConsentWindow();

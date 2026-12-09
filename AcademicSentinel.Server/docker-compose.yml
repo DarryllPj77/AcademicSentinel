@@ -20,9 +20,9 @@ services:
       - "80:8080"
     environment:
       - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Username=postgres;Password=MySecureThesisPassword123!;Database=academicsentinel;Ssl Mode=Disable;
-      - Jwt__Key=YourSuperSecretJwtKeyForThesis2026!
+      - Jwt__Key=${JWT_KEY:?Set JWT_KEY in your local .env file}
       - ASPNETCORE_ENVIRONMENT=Production
-      - CLOUDINARY_URL=cloudinary://364994355236151:S6dpKkyimggZmNWkK16kg_bNSGs@dhhaflmqu
+      - CLOUDINARY_URL=${CLOUDINARY_URL:?Set CLOUDINARY_URL in your local .env file}
     depends_on:
       - db
 
