@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using AcademicSentinel.Server.Data;
 using AcademicSentinel.Server.Hubs;
 using AcademicSentinel.Server.Services;
@@ -254,6 +255,7 @@ builder.Services.AddTransient<IEmailSender, OutlookEmailSender>();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options
         .UseNpgsql(connectionString)
+        .ReplaceService<IMigrationsSqlGenerator, AcademicSentinelMigrationsSqlGenerator>()
         // EF Core 10 promoted PendingModelChangesWarning from "warn" to
         // "throw at startup" by default. This repo uses hand-written
         // migrations (see the *_*000000 timestamps under /Migrations),
