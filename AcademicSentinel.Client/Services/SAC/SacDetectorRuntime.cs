@@ -109,6 +109,7 @@ namespace AcademicSentinel.Client.Services.SAC
             _keyboardHookService.ScreenshotKeyDetected += OnScreenshotKeyDetected;
             _keyboardHookService.SnippingToolComboDetected += OnSnippingToolComboDetected;
             _keyboardHookService.PasteCombinationDetected += OnPasteCombinationDetected;
+            _keyboardHookService.CopyCombinationDetected += OnCopyCombinationDetected;
 
             _mouseHookService = new MouseHookService();
             _mouseHookService.RightClickContextDetected += OnRightClickContextDetected;
@@ -169,9 +170,23 @@ namespace AcademicSentinel.Client.Services.SAC
         // direct reason paste violations never appeared in the
         // global log feed. The structure now mirrors
         // OnScreenshotKeyDetected exactly (which has always worked).
+        private void OnCopyCombinationDetected()
+        {
+            if (!_isStarted || IsPaused || !_options.EnableClipboardMonitoring)
+                return;
+
+            _behavioralMonitoringService.NotifyCopyShortcut();
+            EmitSyntheticFinding(new MonitoringDetectionEvent
+            {
+                EventType = DetectionConstants.EventClipboardCopy,
+                Description = "Copy combination (Ctrl+C) detected via low-level keyboard hook.",
+                Timestamp = DateTime.UtcNow
+            });
+        }
+
         private void OnPasteCombinationDetected()
         {
-            if (!_isStarted || IsPaused)
+            if (!_isStarted || IsPaused || !_options.EnableClipboardMonitoring)
                 return;
 
             var ev = new MonitoringDetectionEvent
@@ -439,6 +454,7 @@ namespace AcademicSentinel.Client.Services.SAC
                 _keyboardHookService.ScreenshotKeyDetected      -= OnScreenshotKeyDetected;
                 _keyboardHookService.SnippingToolComboDetected  -= OnSnippingToolComboDetected;
                 _keyboardHookService.PasteCombinationDetected   -= OnPasteCombinationDetected;
+                _keyboardHookService.CopyCombinationDetected    -= OnCopyCombinationDetected;
                 _mouseHookService.RightClickContextDetected     -= OnRightClickContextDetected;
                 _hardwareSoftwareArtifactService.ArtifactDetected -= OnHasArtifactDetected;
             }

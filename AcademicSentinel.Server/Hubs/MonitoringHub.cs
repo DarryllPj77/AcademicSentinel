@@ -763,7 +763,7 @@ public class MonitoringHub : Hub
                 // Resolve the room. Prefer the connection map (reliable on
                 // abrupt drops); fall back to the instructor's active room via
                 // claims when available.
-                Room activeRoom = null;
+                Room? activeRoom = null;
                 if (connIsInstructor && mappedInstructorRoomId != null)
                 {
                     activeRoom = await db.Rooms.FindAsync(mappedInstructorRoomId.RoomId);
@@ -1139,8 +1139,8 @@ public class MonitoringHub : Hub
         {
             RoomId = roomId,
             StudentId = studentId,
-            EventType = eventData.EventType,
-            Description = eventData.Description,
+            EventType = eventData.EventType ?? string.Empty,
+            Description = eventData.Description ?? string.Empty,
             SeverityScore = eventData.SeverityScore,
             Timestamp = nowUtc
         };
@@ -1281,9 +1281,14 @@ public class MonitoringHub : Hub
         if (!string.Equals(role, "Instructor", StringComparison.OrdinalIgnoreCase))
             return;
 
+        if (!int.TryParse(Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var instructorId)
+            || !await _context.Rooms.AnyAsync(r => r.Id == roomId && r.InstructorId == instructorId))
+            return;
+
         using (var scope = _scopeFactory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
 
             var isParticipantInRoom = await db.SessionParticipants
                 .AnyAsync(p => p.RoomId == roomId && p.StudentId == studentId);
@@ -1309,11 +1314,19 @@ public class MonitoringHub : Hub
 
             if (participant != null)
             {
-                participant.ConnectionStatus = "Disconnected";
-                participant.DisconnectedAt = DateTime.UtcNow;
+                var completedAt = DateTime.UtcNow;
+                var completed = await db.SessionParticipants
+                    .Where(p => p.Id == participant.Id && p.ConnectionStatus != "Completed")
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(p => p.ConnectionStatus, "Completed")
+                        .SetProperty(p => p.IsCurrentlyActive, false)
+                        .SetProperty(p => p.DisconnectedAt, completedAt));
+                if (completed == 0) return;
             }
+            else return;
 
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
         }
 
         // Spec rename: `LeaveApproved` is the new name the SAC listens for
@@ -1404,14 +1417,18 @@ public class MonitoringHub : Hub
             .OrderByDescending(p => p.JoinedAt)
             .FirstOrDefaultAsync();
 
-        if (participant != null)
-        {
-            participant.ConnectionStatus = "Completed";
-            participant.DisconnectedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
-        }
+        if (participant == null) return;
 
-        await Clients.Group(roomId.ToString()).SendAsync("StudentLeftSession", studentId);
+        var completedAt = DateTime.UtcNow;
+        var completed = await _context.SessionParticipants
+            .Where(p => p.Id == participant.Id && p.ConnectionStatus != "Completed")
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(p => p.ConnectionStatus, "Completed")
+                .SetProperty(p => p.IsCurrentlyActive, false)
+                .SetProperty(p => p.DisconnectedAt, completedAt));
+
+        if (completed == 1)
+            await Clients.Group(roomId.ToString()).SendAsync("StudentLeftSession", studentId);
     }
 
     // =======================================================

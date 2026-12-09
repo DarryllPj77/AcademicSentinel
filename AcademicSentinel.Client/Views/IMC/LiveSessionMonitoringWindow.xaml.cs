@@ -35,7 +35,6 @@ namespace AcademicSentinel.Client.Views.IMC
 
         private HubConnection _hubConnection;
         private int _roomId;
-        private int _totalAlerts = 0;
         private int _currentSessionId;
         private bool _isMonitoringStarted;
         private int _enrolledCount;
@@ -110,6 +109,7 @@ namespace AcademicSentinel.Client.Views.IMC
         // actually a Done completion stays visible under the Done
         // filter instead of vanishing entirely.
         private readonly HashSet<int> _doneStudentIds = new();
+        private readonly HashSet<int> _loggedCompletions = new();
 
         // Mirror of the pending-Done sub-state — survives the same
         // periodic refresh. Set by the SessionCompletionRequested
@@ -1939,7 +1939,8 @@ namespace AcademicSentinel.Client.Views.IMC
                     _pendingHandRaiseRequests.Remove(studentId);
                     _activeHandRaiseStudentIds.Remove(studentId);
 
-                    LogActivity("SYSTEM", "SYSTEM", $"EXAM COMPLETED. Student exited properly. {student.Name}", "#1B5E20");
+                    if (_loggedCompletions.Add(studentId))
+                        LogActivity("SYSTEM", "SYSTEM", $"EXAM COMPLETED. Student exited properly. {student.Name}", "#1B5E20");
                     _studentsView.Refresh();
                     UpdateParticipantCount();
                 }
@@ -3403,7 +3404,7 @@ namespace AcademicSentinel.Client.Views.IMC
         public int StudentId { get; set; }
         public string StudentEmail { get; set; } = string.Empty;
         public string StudentName { get; set; } = string.Empty;
-        public string? ProfileImageUrl { get; set; }
+        public string ProfileImageUrl { get; set; }
         public string EnrollmentSource { get; set; } = string.Empty;
         public string ParticipationStatus { get; set; } = string.Empty;
         public string ConnectionStatus { get; set; } = string.Empty;
@@ -3425,7 +3426,7 @@ namespace AcademicSentinel.Client.Views.IMC
         public int ParticipantId { get; set; }
         public string StudentName { get; set; } = string.Empty;
         public string StudentEmail { get; set; } = string.Empty;
-        public string? ProfileImageUrl { get; set; }
+        public string ProfileImageUrl { get; set; }
         public bool IsRejoin { get; set; }
         public bool IsLate { get; set; }
         public DateTime RequestedAt { get; set; }

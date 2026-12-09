@@ -2,6 +2,8 @@ namespace AcademicSentinel.Server.Services;
 
 public interface IEmailSender
 {
+    bool IsConfigured { get; }
+
     /// <summary>
     /// Sends a 6-digit forgot-password reset code. Subject and body
     /// are templated server-side; the recipient address, the

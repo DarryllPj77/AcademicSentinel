@@ -28,6 +28,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
         /// offload any I/O / logging to a worker thread.
         /// </summary>
         public event Action PasteCombinationDetected;
+        public event Action CopyCombinationDetected;
 
         private const int WH_KEYBOARD_LL = 13;
         private const int WM_KEYDOWN    = 0x0100;
@@ -44,6 +45,8 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
         private const int VK_RCONTROL = 0xA3;
         private const int VK_S = 0x53;
         private const int VK_V = 0x56;
+        private const int VK_C = 0x43;
+        private const int VK_CONTROL = 0x11;
 
         private LowLevelKeyboardProc _proc;
         private IntPtr _hookId = IntPtr.Zero;
@@ -117,6 +120,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
             ScreenshotKeyDetected = null;
             SnippingToolComboDetected = null;
             PasteCombinationDetected = null;
+            CopyCombinationDetected = null;
         }
 
         private static IntPtr SetHook(LowLevelKeyboardProc proc)
@@ -131,76 +135,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
             if (nCode >= 0)
-            {
-                int wm     = wParam.ToInt32();
-                int vkCode = Marshal.ReadInt32(lParam);
-
-                bool isDown = wm == WM_KEYDOWN || wm == WM_SYSKEYDOWN;
-                bool isUp   = wm == WM_KEYUP   || wm == WM_SYSKEYUP;
-
-                // -----------------------------------------------------------
-                // Track modifier state DIRECTLY off the hook stream.
-                // -----------------------------------------------------------
-                // The OS delivers down / up messages in queue order, so the
-                // modifier flag is always consistent with whatever trigger
-                // key arrives next on the SAME queue.  This is what fixes
-                // the GetAsyncKeyState race — there is no separate global
-                // table to fall out of sync with.
-                if (isDown || isUp)
-                {
-                    switch (vkCode)
-                    {
-                        case VK_LWIN:     _isLWinDown   = isDown; break;
-                        case VK_RWIN:     _isRWinDown   = isDown; break;
-                        case VK_LSHIFT:   _isLShiftDown = isDown; break;
-                        case VK_RSHIFT:   _isRShiftDown = isDown; break;
-                        case VK_LCONTROL: _isLCtrlDown  = isDown; break;
-                        case VK_RCONTROL: _isRCtrlDown  = isDown; break;
-                    }
-                }
-
-                // -----------------------------------------------------------
-                // Trigger detection only on keydown of the action keys.
-                // -----------------------------------------------------------
-                if (isDown)
-                {
-                    // Plain PrintScreen key → fire screenshot event.
-                    if (vkCode == VK_SNAPSHOT)
-                    {
-                        InvokeOnDispatcherSafe(ScreenshotKeyDetected);
-                    }
-
-                    // Win+Shift+S — Snipping Tool / ScreenSketch overlay.
-                    // Combo evaluated against the hook-tracked boolean
-                    // fields rather than GetAsyncKeyState, so the
-                    // modifier snapshot is queue-consistent with the
-                    // VK_S keydown we're acting on.
-                    if (vkCode == VK_S
-                        && (_isLWinDown   || _isRWinDown)
-                        && (_isLShiftDown || _isRShiftDown))
-                    {
-                        InvokeOnDispatcherSafe(SnippingToolComboDetected);
-                    }
-
-                    // Ctrl+V — event-driven paste detection. This
-                    // replaces the previous polling logic in
-                    // BehavioralMonitoringService that sampled
-                    // IsKeyDown(VK_V) on the monitoring tick and
-                    // missed every key tap shorter than the tick
-                    // interval. Same queue-consistent modifier
-                    // tracking pattern as Win+Shift+S above — the
-                    // Ctrl state recorded above arrived on the SAME
-                    // hook stream as this VK_V keydown, so there is
-                    // no GetAsyncKeyState race. The hook callback
-                    // returns immediately; PasteCombinationDetected
-                    // is posted asynchronously via BeginInvoke.
-                    if (vkCode == VK_V
-                        && (_isLCtrlDown || _isRCtrlDown))
-                    {
-                        InvokeOnDispatcherSafe(PasteCombinationDetected);
-                    }
-                }
-            }
+                ProcessKeyMessage(wParam.ToInt32(), Marshal.ReadInt32(lParam));
 
             // PASSIVE MONITORING CONTRACT — always pass the
             // keystroke down the hook chain. Returning a non-zero
@@ -213,6 +148,79 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
             // never here, and never by returning anything other
             // than the result of CallNextHookEx.
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
+        }
+
+        internal void ProcessKeyMessage(int wm, int vkCode)
+        {
+            bool isDown = wm == WM_KEYDOWN || wm == WM_SYSKEYDOWN;
+            bool isUp   = wm == WM_KEYUP   || wm == WM_SYSKEYUP;
+
+            // -----------------------------------------------------------
+            // Track modifier state DIRECTLY off the hook stream.
+            // -----------------------------------------------------------
+            // The OS delivers down / up messages in queue order, so the
+            // modifier flag is always consistent with whatever trigger
+            // key arrives next on the SAME queue.  This is what fixes
+            // the GetAsyncKeyState race — there is no separate global
+            // table to fall out of sync with.
+            if (isDown || isUp)
+            {
+                switch (vkCode)
+                {
+                    case VK_LWIN:     _isLWinDown   = isDown; break;
+                    case VK_RWIN:     _isRWinDown   = isDown; break;
+                    case VK_LSHIFT:   _isLShiftDown = isDown; break;
+                    case VK_RSHIFT:   _isRShiftDown = isDown; break;
+                    case VK_CONTROL:
+                    case VK_LCONTROL: _isLCtrlDown  = isDown; break;
+                    case VK_RCONTROL: _isRCtrlDown  = isDown; break;
+                }
+            }
+
+            // -----------------------------------------------------------
+            // Trigger detection only on keydown of the action keys.
+            // -----------------------------------------------------------
+            if (isDown)
+            {
+                if (vkCode == VK_C && (_isLCtrlDown || _isRCtrlDown))
+                    InvokeOnDispatcherSafe(CopyCombinationDetected);
+
+                // Plain PrintScreen key → fire screenshot event.
+                if (vkCode == VK_SNAPSHOT)
+                {
+                    InvokeOnDispatcherSafe(ScreenshotKeyDetected);
+                }
+
+                // Win+Shift+S — Snipping Tool / ScreenSketch overlay.
+                // Combo evaluated against the hook-tracked boolean
+                // fields rather than GetAsyncKeyState, so the
+                // modifier snapshot is queue-consistent with the
+                // VK_S keydown we're acting on.
+                if (vkCode == VK_S
+                    && (_isLWinDown   || _isRWinDown)
+                    && (_isLShiftDown || _isRShiftDown))
+                {
+                    InvokeOnDispatcherSafe(SnippingToolComboDetected);
+                }
+
+                // Ctrl+V — event-driven paste detection. This
+                // replaces the previous polling logic in
+                // BehavioralMonitoringService that sampled
+                // IsKeyDown(VK_V) on the monitoring tick and
+                // missed every key tap shorter than the tick
+                // interval. Same queue-consistent modifier
+                // tracking pattern as Win+Shift+S above — the
+                // Ctrl state recorded above arrived on the SAME
+                // hook stream as this VK_V keydown, so there is
+                // no GetAsyncKeyState race. The hook callback
+                // returns immediately; PasteCombinationDetected
+                // is posted asynchronously via BeginInvoke.
+                if (vkCode == VK_V
+                    && (_isLCtrlDown || _isRCtrlDown))
+                {
+                    InvokeOnDispatcherSafe(PasteCombinationDetected);
+                }
+            }
         }
 
         private static void InvokeOnDispatcherSafe(Action handler)

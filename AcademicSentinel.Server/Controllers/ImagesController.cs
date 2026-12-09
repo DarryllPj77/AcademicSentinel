@@ -29,7 +29,7 @@ public class ImagesController : ControllerBase
     /// </summary>
     [HttpPost("profile")]
     [Authorize]
-    public async Task<IActionResult> UploadProfileImage([FromForm] IFormFile image)
+    public async Task<IActionResult> UploadProfileImage(IFormFile image)
     {
         if (image == null || image.Length == 0)
             return BadRequest("No image file provided.");
@@ -129,7 +129,7 @@ public class ImagesController : ControllerBase
     /// </summary>
     [HttpPost("room/{roomId}")]
     [Authorize(Roles = "Instructor")]
-    public async Task<IActionResult> UploadRoomImage(int roomId, [FromForm] IFormFile image)
+    public async Task<IActionResult> UploadRoomImage(int roomId, IFormFile image)
     {
         // Outer try/catch surfaces the real exception message in Production
         // instead of letting ASP.NET Core's default 500 handler swallow it.

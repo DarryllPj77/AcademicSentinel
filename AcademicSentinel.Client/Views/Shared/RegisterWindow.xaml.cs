@@ -17,13 +17,14 @@ namespace AcademicSentinel.Client.Views.Shared
             InitializeComponent();
             _authService = new AuthService();
 
+            string effectiveRole = AppMode.Role;
             // Apply AppMode role restriction
-            if (AppMode.Role == "Teacher")
+            if (effectiveRole == "Teacher")
             {
                 RbTeacher.IsChecked = true;
                 RbStudent.Visibility = Visibility.Collapsed;
             }
-            else if (AppMode.Role == "Student")
+            else if (effectiveRole == "Student")
             {
                 RbStudent.IsChecked = true;
                 RbTeacher.Visibility = Visibility.Collapsed;
@@ -56,11 +57,6 @@ namespace AcademicSentinel.Client.Views.Shared
                 return;
             }
 
-            // PROTOTYPE: allowlist mirrors the server. gmail.com is
-            // included so testers can register without an
-            // institutional account while outbound email is being
-            // set up. Tighten back to @fit.edu.ph + @feutech.edu.ph
-            // when email delivery is restored.
             string domain = email.Split('@').Length > 1
                 ? email.Split('@')[1].ToLowerInvariant()
                 : string.Empty;
@@ -70,7 +66,7 @@ namespace AcademicSentinel.Client.Views.Shared
                     "Registration is restricted to:\n\n" +
                     "  • @fit.edu.ph (Student)\n" +
                     "  • @feutech.edu.ph (Instructor)\n" +
-                    "  • @gmail.com (prototype testers)\n\n" +
+                    "  • @gmail.com (Student)\n\n" +
                     "Please use one of these to continue.",
                     "Email Domain Required",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -90,6 +86,11 @@ namespace AcademicSentinel.Client.Views.Shared
             }
 
             string selectedRole = RbTeacher.IsChecked == true ? "Instructor" : "Student";
+            if (selectedRole == "Instructor" && domain != "feutech.edu.ph")
+            {
+                MessageBox.Show("Instructor registration requires @feutech.edu.ph.", "Account Type", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
 
             var registerData = new UserRegisterDto
             {
@@ -106,15 +107,7 @@ namespace AcademicSentinel.Client.Views.Shared
 
             if (isSuccess)
             {
-                // PROTOTYPE: email verification is auto-completed on
-                // the server (no SMTP available yet), so we skip the
-                // verification-code screen and go straight to login.
-                // Restore the EmailVerificationWindow flow below when
-                // SMTP delivery is configured.
-                MessageBox.Show(
-                    "Account created. You can sign in now.",
-                    "Account Ready", MessageBoxButton.OK, MessageBoxImage.Information);
-                new LoginWindow(AppMode.Role).Show();
+                new EmailVerificationWindow(email).Show();
                 this.Close();
             }
             else
@@ -126,7 +119,7 @@ namespace AcademicSentinel.Client.Views.Shared
                 var detail = _authService.LastErrorMessage;
                 var msg = string.IsNullOrWhiteSpace(detail)
                     ? "Registration failed. The email might be taken, or the domain isn't allowed " +
-                      "(only @fit.edu.ph, @feutech.edu.ph, and @gmail.com are accepted in this build)."
+                      "(only @fit.edu.ph, @feutech.edu.ph, and @gmail.com are accepted)."
                     : $"Registration failed.\n\n{detail}";
 
                 MessageBox.Show(msg, "Registration Error", MessageBoxButton.OK, MessageBoxImage.Error);

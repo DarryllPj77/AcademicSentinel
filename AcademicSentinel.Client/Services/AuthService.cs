@@ -10,7 +10,7 @@ namespace AcademicSentinel.Client.Services
     public class AuthService
     {
         private readonly HttpClient _httpClient;
-        public string? LastErrorMessage { get; set; }
+        public string LastErrorMessage { get; set; }
 
         public AuthService()
         {
@@ -169,7 +169,7 @@ namespace AcademicSentinel.Client.Services
             }
         }
 
-        public async Task<string?> VerifyPasswordResetCodeAsync(string email, string code)
+        public async Task<string> VerifyPasswordResetCodeAsync(string email, string code)
         {
             try
             {

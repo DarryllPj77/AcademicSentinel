@@ -934,7 +934,7 @@ namespace AcademicSentinel.Client.Views.IMC
     // Temporary model to read the API response for the profile picture
     public class UserProfileResponse
     {
-        public string? ProfileImageUrl { get; set; }
+        public string ProfileImageUrl { get; set; }
     }
 
     // ADD THIS NEW CLASS HERE:
@@ -945,9 +945,9 @@ namespace AcademicSentinel.Client.Views.IMC
         public string SubjectName { get; set; } = string.Empty;
         public int InstructorId { get; set; }
         public string Status { get; set; } = string.Empty;
-        public string? EnrollmentCode { get; set; }
+        public string EnrollmentCode { get; set; }
         public DateTime CreatedAt { get; set; }
-        public string? RoomImageUrl { get; set; }
+        public string RoomImageUrl { get; set; }
         public DateTime? RoomImageUploadedAt { get; set; }
         // True only when the instructor's IMC dropped without End Session
         // for this room. Drives the course-tile "IN PROGRESS" pill.

@@ -463,7 +463,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
         // _focusLostAtUtc field as an inert reset target for StartMonitoring's
         // bookkeeping symmetry is unnecessary; both detectors are now gone.
 
-        private bool _copyDown;
+        private DateTime _lastCopyShortcutUtc;
         private bool _pasteDown;
         private uint _lastClipboardSequenceNumber;
 
@@ -648,7 +648,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
             _lastProcessScanAt = DateTime.MinValue;
             _lastReportedProcesses.Clear();
             _lastReportedAtByEvent.Clear();
-            _copyDown = false;
+            _lastCopyShortcutUtc = DateTime.MinValue;
             _pasteDown = false;
 
             // Extract the anchored LMS domain from the configured URL. Done
@@ -816,7 +816,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
             // shutdown — they're no longer relevant.
             while (_hookEventQueue.TryDequeue(out _)) { /* drop */ }
 
-            _copyDown = false;
+            _lastCopyShortcutUtc = DateTime.MinValue;
             _pasteDown = false;
             _temporarilyExemptWindow = IntPtr.Zero;
             _lastReportedIdleLevel = 0;
@@ -1785,6 +1785,8 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
             }
         }
 
+        internal void NotifyCopyShortcut() => _lastCopyShortcutUtc = DateTime.UtcNow;
+
         private void DetectClipboardAndScreenshot(ICollection<MonitoringDetectionEvent> findings)
         {
             if (!_settings.EnableClipboardMonitoring)
@@ -1801,7 +1803,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
                     AddEvent(findings, DetectionConstants.EventScreenshot, 3,
                         "Screenshot or image capture detected in clipboard while monitoring is active.", 1);
                 }
-                else
+                else if ((DateTime.UtcNow - _lastCopyShortcutUtc).TotalMilliseconds >= 500)
                 {
                     AddEvent(findings, DetectionConstants.EventClipboardCopy, 2,
                         "Clipboard content changed while monitoring is active.", 1);
@@ -1823,14 +1825,6 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
             }
 
             bool ctrlPressed = IsKeyDown(VK_CONTROL);
-
-            bool copyPressed = ctrlPressed && IsKeyDown(VK_C);
-            if (copyPressed && !_copyDown)
-            {
-                AddEvent(findings, DetectionConstants.EventClipboardCopy, 2,
-                    "Copy command (Ctrl+C) detected while monitoring is active.", 2);
-            }
-            _copyDown = copyPressed;
 
             // ----------------------------------------------------
             // Polled Ctrl+V — "any press since last tick"
@@ -2220,7 +2214,7 @@ namespace AcademicSentinel.Client.Services.SAC.DetectionService
         /// Win32Exception that .NET throws when the calling process can't
         /// read MainModule (cross-bitness, protected-process, etc.).
         /// </summary>
-        private static string? TryGetFileDescription(Process process)
+        private static string TryGetFileDescription(Process process)
         {
             try
             {

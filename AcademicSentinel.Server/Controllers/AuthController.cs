@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using AcademicSentinel.Server.Data;
@@ -46,6 +46,15 @@ public class AuthController : ControllerBase
         if (user == null || !BCrypt.Net.BCrypt.Verify(loginDto.Password, user.PasswordHash))
         {
             return Unauthorized("Invalid email or password.");
+        }
+
+        if (!user.IsEmailVerified)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                code = "EMAIL_NOT_VERIFIED",
+                message = "Verify your email before signing in."
+            });
         }
 
         // ============================================================
@@ -111,20 +120,6 @@ public class AuthController : ControllerBase
         user.LastLoginAt      = DateTime.UtcNow;
         user.CurrentDeviceId  = string.IsNullOrWhiteSpace(loginDto.DeviceId) ? null : loginDto.DeviceId;
         await _context.SaveChangesAsync();
-
-        // PROTOTYPE: email-verification gate disabled because outbound
-        // email delivery is not yet configured (Resend sandbox can
-        // only deliver to one inbox until a domain is verified). When
-        // SMTP delivery is restored, re-enable the block below.
-        //
-        // if (!user.IsEmailVerified)
-        // {
-        //     return StatusCode(StatusCodes.Status403Forbidden, new
-        //     {
-        //         code = "EMAIL_NOT_VERIFIED",
-        //         message = "This account hasn't been verified yet. Please enter the code we sent to your institutional email."
-        //     });
-        // }
 
         var authClaims = new List<Claim>
     {
@@ -192,30 +187,14 @@ public class AuthController : ControllerBase
         return Ok(new { message = "Logged out." });
     }
 
-    // PROTOTYPE: domain allowlist expanded to include gmail.com so
-    // testers can register without an institutional account while
-    // outbound email is unconfigured. Tighten back to the two
-    // institutional domains when the email pipeline is restored.
-    //
-    // Institutional domains derive the role server-side (immune to
-    // client-tampered role values). For the non-institutional
-    // prototype domain (gmail.com) the role is honored from the
-    // client request after a basic Student/Instructor validation —
-    // this is safe ONLY because the gate is intentionally loose for
-    // testing.
-    private static readonly HashSet<string> _allowedRegistrationDomains =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "fit.edu.ph",
-            "feutech.edu.ph",
-            "gmail.com", // PROTOTYPE — remove when email is configured
-        };
-
+    // Instructor registration requires an institutional domain. Other
+    // allowed addresses always receive the Student role, regardless of input.
     private static readonly Dictionary<string, string> _institutionalRoleByDomain =
         new(StringComparer.OrdinalIgnoreCase)
         {
             { "fit.edu.ph",     "Student" },
             { "feutech.edu.ph", "Instructor" },
+            { "gmail.com", "Student" },
         };
 
     private const int VerificationCodeTtlMinutes = 10;
@@ -227,169 +206,53 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Register([FromBody] UserRegisterDto registerDto)
     {
         if (string.IsNullOrWhiteSpace(registerDto.FullName))
-        {
             return BadRequest("Full name is required.");
-        }
 
-        var normalizedEmail = NormalizeEmail(registerDto.Email);
-        if (string.IsNullOrWhiteSpace(normalizedEmail))
-        {
+        var email = NormalizeEmail(registerDto.Email);
+        if (string.IsNullOrWhiteSpace(email))
             return BadRequest("Please enter a valid email address.");
-        }
 
-        // ============================================================
-        // EMAIL DOMAIN ALLOWLIST (prototype).
-        // ============================================================
-        // Accepted domains: fit.edu.ph, feutech.edu.ph, gmail.com.
-        // - Institutional domains derive the role server-side.
-        // - gmail.com (prototype-only) honors the client-sent role
-        //   after a Student/Instructor sanity check.
-        var domain = normalizedEmail.Split('@').LastOrDefault() ?? string.Empty;
-        if (!_allowedRegistrationDomains.Contains(domain))
-        {
-            return BadRequest(
-                "Registration is restricted to @fit.edu.ph, @feutech.edu.ph, or @gmail.com.");
-        }
-
-        string derivedRole;
-        if (_institutionalRoleByDomain.TryGetValue(domain, out var institutionalRole))
-        {
-            derivedRole = institutionalRole;
-        }
-        else
-        {
-            // Non-institutional prototype path. Trust the client's
-            // role pick (validated to one of the two known values)
-            // so testers can exercise both Student and Instructor
-            // flows from a single @gmail.com test account pool.
-            derivedRole = string.Equals(registerDto.Role, "Instructor", StringComparison.OrdinalIgnoreCase)
-                ? "Instructor"
-                : "Student";
-        }
+        var domain = email.Split('@').Last();
+        if (!_institutionalRoleByDomain.TryGetValue(domain, out var role))
+            return BadRequest("Registration requires @fit.edu.ph, @feutech.edu.ph, or @gmail.com.");
 
         if (string.IsNullOrWhiteSpace(registerDto.Password) || registerDto.Password.Length < 6)
-        {
             return BadRequest("Password must be at least 6 characters long.");
-        }
 
-        // Orphan-safe registration:
-        //   • verified institutional row → refuse (account already
-        //     exists; the caller should sign in or — once email is
-        //     configured — use Forgot Password).
-        //   • verified @gmail.com row → ROTATE password/name/role on
-        //     the SAME row. This is a PROTOTYPE-ONLY recovery path:
-        //     SMTP is unconfigured so Forgot Password is disabled,
-        //     and testers (defense panel) need a way out of a
-        //     forgotten-password lockout without DB surgery. Limited
-        //     to the prototype domain (@gmail.com) so institutional
-        //     accounts cannot be silently overwritten by a stranger
-        //     who guesses the email. Tighten back to the original
-        //     "refuse all verified rows" rule when SMTP + Forgot
-        //     Password are restored.
-        //   • unverified row → rotate the code on the SAME row
-        //     (overwrite name/password/code hash/expiry, reset
-        //     attempts, restart cooldown). This eliminates the
-        //     dead-end where a single transient SMTP failure used
-        //     to permanently block self-service registration —
-        //     the user just clicks Register again and the row
-        //     self-heals with a fresh code.
-        //   • no row → fall through to the normal create path.
-        var existing = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
-        bool isPrototypeDomain = string.Equals(domain, "gmail.com", StringComparison.OrdinalIgnoreCase);
-        if (existing != null && existing.IsEmailVerified && !isPrototypeDomain)
-        {
-            // PROTOTYPE: Forgot Password is disabled, so the recovery
-            // hint is intentionally absent. Restore the "or use Forgot
-            // Password" suffix when the reset flow is re-enabled.
-            return BadRequest("This email is already registered. Please sign in instead.");
-        }
+        // Never rotate credentials, identity, or roles through registration.
+        if (await _context.Users.AnyAsync(u => u.Email == email))
+            return Conflict("This email is already registered. Sign in, verify your email, or use Forgot Password.");
 
-        // Cooldown protects both the create AND rotate paths from
-        // register-spam (which would otherwise let an attacker
-        // mail-bomb a victim by hitting Register in a loop).
-        if (existing != null
-            && existing.LastVerificationCodeSentAt.HasValue
-            && (DateTime.UtcNow - existing.LastVerificationCodeSentAt.Value).TotalSeconds < ResendCooldownSeconds)
-        {
-            return StatusCode(StatusCodes.Status429TooManyRequests, new
-            {
-                message = $"Please wait {ResendCooldownSeconds} seconds before requesting another verification code."
-            });
-        }
+        if (!_emailSender.IsConfigured)
+            return EmailUnavailable();
 
-        string passwordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password);
         var code = GenerateSixDigitCode();
+        var user = new User
+        {
+            Email = email,
+            FullName = registerDto.FullName.Trim(),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password),
+            Role = role,
+            CreatedAt = DateTime.UtcNow,
+            IsEmailVerified = false,
+            EmailVerificationCodeHash = BCrypt.Net.BCrypt.HashPassword(code),
+            EmailVerificationExpiresAt = DateTime.UtcNow.AddMinutes(VerificationCodeTtlMinutes),
+            LastVerificationCodeSentAt = DateTime.UtcNow
+        };
 
-        // PROTOTYPE: outbound email is not yet configured, so accounts
-        // are auto-verified at creation. The verification code fields
-        // are left null/zero — when real email delivery is restored,
-        // restore the BCrypt.HashPassword(code) + expiry assignments
-        // below, set IsEmailVerified back to false, and re-enable the
-        // SendEmailVerificationCodeAsync block.
-        User user;
-        if (existing != null)
+        try
         {
-            bool wasVerified = existing.IsEmailVerified;
-            existing.FullName                    = registerDto.FullName.Trim();
-            existing.PasswordHash                = passwordHash;
-            existing.Role                        = derivedRole;
-            existing.IsEmailVerified             = true;   // PROTOTYPE
-            existing.EmailVerificationCodeHash   = null;
-            existing.EmailVerificationExpiresAt  = null;
-            existing.EmailVerificationAttempts   = 0;
-            existing.LastVerificationCodeSentAt  = DateTime.UtcNow;
-            user = existing;
-            if (wasVerified)
-            {
-                // Distinct log line for the password-recovery path so a
-                // reviewer can audit prototype rotations separately from
-                // first-time auto-verifications.
-                _logger.LogWarning(
-                    "Register (prototype): ROTATING password for verified @gmail.com account {Email} (role={Role}). Prototype-only recovery path.",
-                    user.Email, derivedRole);
-            }
-            else
-            {
-                _logger.LogInformation(
-                    "Register (prototype): auto-verifying existing unverified account {Email} (role={Role}).",
-                    user.Email, derivedRole);
-            }
+            await _emailSender.SendEmailVerificationCodeAsync(email, code);
         }
-        else
+        catch (Exception ex)
         {
-            user = new User
-            {
-                FullName     = registerDto.FullName.Trim(),
-                Email        = normalizedEmail,
-                PasswordHash = passwordHash,
-                Role         = derivedRole,
-                CreatedAt    = DateTime.UtcNow,
-                IsEmailVerified              = true,        // PROTOTYPE
-                EmailVerificationCodeHash    = null,
-                EmailVerificationExpiresAt   = null,
-                EmailVerificationAttempts    = 0,
-                LastVerificationCodeSentAt   = DateTime.UtcNow,
-            };
-            _context.Users.Add(user);
+            _logger.LogError(ex, "Registration verification email could not be delivered.");
+            return EmailUnavailable();
         }
 
+        _context.Users.Add(user);
         await _context.SaveChangesAsync();
-
-        // PROTOTYPE: SMTP send intentionally skipped. The previous
-        // SendEmailVerificationCodeAsync(user.Email, code) call lived
-        // here. Restore it when outbound email is configured.
-        _ = code; // unused in prototype mode
-
-        _logger.LogInformation(
-            "User {Email} registered (PROTOTYPE auto-verified, role={Role}).",
-            user.Email, derivedRole);
-
-        return Ok(new
-        {
-            message = "Account ready. You can sign in now.",
-            email   = user.Email,
-            role    = derivedRole,
-        });
+        return Ok(new { message = "Enter the verification code sent to your institutional email.", email, role });
     }
 
     [HttpPost("verify-email-code")]
@@ -459,6 +322,9 @@ public class AuthController : ControllerBase
             return BadRequest("Email is required.");
         }
 
+        if (!_emailSender.IsConfigured)
+            return EmailUnavailable();
+
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
 
         // Generic response — never confirm whether the email exists or
@@ -478,142 +344,71 @@ public class AuthController : ControllerBase
         }
 
         var code = GenerateSixDigitCode();
-        user.EmailVerificationCodeHash   = BCrypt.Net.BCrypt.HashPassword(code);
-        user.EmailVerificationExpiresAt  = DateTime.UtcNow.AddMinutes(VerificationCodeTtlMinutes);
-        user.EmailVerificationAttempts   = 0; // fresh code resets the attempt counter
-        user.LastVerificationCodeSentAt  = DateTime.UtcNow;
-        await _context.SaveChangesAsync();
-
         try
         {
             await _emailSender.SendEmailVerificationCodeAsync(user.Email, code);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to resend verification email to {Email}", user.Email);
-            // Still return the generic response so we don't leak email
-            // existence via a different status code.
+            _logger.LogError(ex, "Failed to resend verification email.");
             return genericResponse;
         }
 
+        user.EmailVerificationCodeHash = BCrypt.Net.BCrypt.HashPassword(code);
+        user.EmailVerificationExpiresAt = DateTime.UtcNow.AddMinutes(VerificationCodeTtlMinutes);
+        user.EmailVerificationAttempts = 0;
+        user.LastVerificationCodeSentAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
         return genericResponse;
     }
 
-    // PROTOTYPE: the reset code is delivered by email, which is
-    // unavailable in this build. Short-circuit with 503 + a stable
-    // machine-readable code so the client can render the prototype
-    // message without parsing free text. Re-enable the full body
-    // below by removing the early return when SMTP is restored.
-    private static IActionResult PrototypeForgotDisabledResponse()
-        => new ObjectResult(new
-        {
-            code    = "PROTOTYPE_FORGOT_DISABLED",
-            message = "Password reset is temporarily unavailable in this prototype build."
-        })
-        {
-            StatusCode = StatusCodes.Status503ServiceUnavailable
-        };
+    private static ObjectResult EmailUnavailable() => new(new
+    {
+        code = "EMAIL_UNAVAILABLE",
+        message = "Email delivery is unavailable. Please contact the administrator or try again later."
+    }) { StatusCode = StatusCodes.Status503ServiceUnavailable };
 
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto dto)
     {
-        _logger.LogInformation(
-            "ForgotPassword: rejected — PROTOTYPE_FORGOT_DISABLED (outbound email not configured).");
-        return PrototypeForgotDisabledResponse();
-
-#pragma warning disable CS0162 // Unreachable code — kept for one-line reactivation when email is configured.
-        var normalizedEmail = NormalizeEmail(dto.Email);
-        if (string.IsNullOrWhiteSpace(normalizedEmail))
-        {
+        var email = NormalizeEmail(dto.Email);
+        if (string.IsNullOrWhiteSpace(email))
             return BadRequest("Email is required.");
-        }
 
-        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
+        if (!_emailSender.IsConfigured)
+            return EmailUnavailable();
 
-        // Always return generic success to avoid account enumeration.
-        // Three internal log branches differentiate "no user" / "cooldown"
-        // / "sent" for the server operator without changing the response
-        // shape the client sees. The logs are info-level so they appear
-        // in the same `dotnet run` console where the rest of the auth
-        // diagnostics live.
-        if (user == null)
-        {
-            _logger.LogInformation(
-                "ForgotPassword: no user matched {Email} — generic 200 returned, no email sent.",
-                normalizedEmail);
-            return Ok(new { message = "If the account exists, a verification code has been sent." });
-        }
-
-        // Resend cooldown — prevent code-flooding attacks against the
-        // reset endpoint. We DON'T branch the response on this so that
-        // a hammering attacker can't use the 429 to confirm an email
-        // exists; we just silently swallow the request. The log line
-        // below makes the swallow VISIBLE to the operator so a tester
-        // who clicks submit five times in a row understands why only
-        // the first attempt produced an email.
-        if (user.LastResetCodeSentAt.HasValue
-            && (DateTime.UtcNow - user.LastResetCodeSentAt.Value).TotalSeconds < ResendCooldownSeconds)
-        {
-            _logger.LogInformation(
-                "ForgotPassword: cooldown active for {Email} — silently swallowed (last sent at {LastSent:O}, {Elapsed:F1}s ago, threshold {Threshold}s).",
-                normalizedEmail,
-                user.LastResetCodeSentAt,
-                (DateTime.UtcNow - user.LastResetCodeSentAt.Value).TotalSeconds,
-                ResendCooldownSeconds);
-            return Ok(new { message = "If the account exists, a verification code has been sent." });
-        }
+        var genericResponse = Ok(new { message = "If the account exists, a verification code has been sent." });
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
+        if (user == null || (user.LastResetCodeSentAt.HasValue
+            && (DateTime.UtcNow - user.LastResetCodeSentAt.Value).TotalSeconds < ResendCooldownSeconds))
+            return genericResponse;
 
         var code = GenerateSixDigitCode();
-        user.PasswordResetCodeHash       = BCrypt.Net.BCrypt.HashPassword(code);
-        user.PasswordResetCodeExpiresAt  = DateTime.UtcNow.AddMinutes(ResetCodeTtlMinutes);
-        user.PasswordResetAttempts       = 0;
-        user.LastResetCodeSentAt         = DateTime.UtcNow;
-        user.PasswordResetToken          = null;
-        user.PasswordResetTokenExpiresAt = null;
-
-        await _context.SaveChangesAsync();
-
-        _logger.LogInformation(
-            "ForgotPassword: sending reset code to {Email} (expires {ExpiresAt:O}).",
-            user.Email, user.PasswordResetCodeExpiresAt);
-
         try
         {
             await _emailSender.SendPasswordResetCodeAsync(user.Email, user.FullName, code);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to send reset code email to {Email}", user.Email);
-            return StatusCode(StatusCodes.Status500InternalServerError, $"Failed to send verification email: {ex.Message}");
+            // Keep the same response for known and unknown accounts.
+            _logger.LogError(ex, "Password reset email could not be delivered.");
+            return genericResponse;
         }
 
-        // Positive end-of-flow log. Together with the existing
-        // "sending reset code" + "SMTP send attempt" + "SMTP send OK"
-        // logs, this proves the controller reached the 200 OK return
-        // without any swallowed exception between the SMTP call and
-        // the response. After this line is reached, anything that
-        // goes wrong is outside the application boundary — Gmail's
-        // outbound delivery layer, FIT's Defender filter, the
-        // recipient's mailbox rules.
-        _logger.LogInformation(
-            "ForgotPassword: end of happy path for {Email} — controller returning 200; mail handed off to Gmail relay.",
-            user.Email);
-
-        return Ok(new { message = "If the account exists, a verification code has been sent." });
-#pragma warning restore CS0162
+        user.PasswordResetCodeHash = BCrypt.Net.BCrypt.HashPassword(code);
+        user.PasswordResetCodeExpiresAt = DateTime.UtcNow.AddMinutes(ResetCodeTtlMinutes);
+        user.PasswordResetAttempts = 0;
+        user.LastResetCodeSentAt = DateTime.UtcNow;
+        user.PasswordResetToken = null;
+        user.PasswordResetTokenExpiresAt = null;
+        await _context.SaveChangesAsync();
+        return genericResponse;
     }
 
     [HttpPost("verify-reset-code")]
     public async Task<IActionResult> VerifyResetCode([FromBody] VerifyResetCodeRequestDto dto)
     {
-        // PROTOTYPE: forgot-password flow is disabled; this endpoint
-        // is unreachable through the UI but guarded here too so a
-        // direct API caller gets the same clear message.
-        _logger.LogInformation(
-            "VerifyResetCode: rejected — PROTOTYPE_FORGOT_DISABLED (outbound email not configured).");
-        return PrototypeForgotDisabledResponse();
-
-#pragma warning disable CS0162
         var normalizedEmail = NormalizeEmail(dto.Email);
         if (string.IsNullOrWhiteSpace(normalizedEmail) || string.IsNullOrWhiteSpace(dto.Code))
         {
@@ -683,7 +478,7 @@ public class AuthController : ControllerBase
         }
 
         var resetToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        user.PasswordResetToken          = resetToken;
+        user.PasswordResetToken          = HashResetToken(resetToken);
         user.PasswordResetTokenExpiresAt = DateTime.UtcNow.AddMinutes(15);
         user.PasswordResetCodeHash       = null;
         user.PasswordResetCodeExpiresAt  = null;
@@ -700,18 +495,11 @@ public class AuthController : ControllerBase
             Success = true,
             ResetToken = resetToken
         });
-#pragma warning restore CS0162
     }
 
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequestDto dto)
     {
-        // PROTOTYPE: reset flow disabled (see ForgotPassword).
-        _logger.LogInformation(
-            "ResetPassword: rejected — PROTOTYPE_FORGOT_DISABLED (outbound email not configured).");
-        return PrototypeForgotDisabledResponse();
-
-#pragma warning disable CS0162
         var normalizedEmail = NormalizeEmail(dto.Email);
         if (string.IsNullOrWhiteSpace(normalizedEmail) || string.IsNullOrWhiteSpace(dto.NewPassword) || string.IsNullOrWhiteSpace(dto.ResetToken))
         {
@@ -723,26 +511,30 @@ public class AuthController : ControllerBase
             return BadRequest("Password must be at least 6 characters long.");
         }
 
-        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
-        if (user == null || string.IsNullOrWhiteSpace(user.PasswordResetToken) || user.PasswordResetTokenExpiresAt == null)
-        {
-            return Unauthorized("Invalid or expired reset session.");
-        }
+        var tokenHash = HashResetToken(dto.ResetToken);
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        var now = DateTime.UtcNow;
+        // Atomic consumption prevents concurrent requests from reusing a token.
+        int updated = await _context.Users
+            .Where(u => u.Email == normalizedEmail && u.PasswordResetToken == tokenHash
+                && u.PasswordResetTokenExpiresAt > now)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(u => u.PasswordHash, passwordHash)
+                .SetProperty(u => u.PasswordResetToken, (string?)null)
+                .SetProperty(u => u.PasswordResetTokenExpiresAt, (DateTime?)null)
+                .SetProperty(u => u.PasswordResetCodeHash, (string?)null)
+                .SetProperty(u => u.PasswordResetCodeExpiresAt, (DateTime?)null)
+                .SetProperty(u => u.PasswordResetAttempts, 0)
+                .SetProperty(u => u.IsLoggedIn, false)
+                .SetProperty(u => u.CurrentDeviceId, (string?)null));
 
-        if (!string.Equals(user.PasswordResetToken, dto.ResetToken, StringComparison.Ordinal) || user.PasswordResetTokenExpiresAt < DateTime.UtcNow)
-        {
-            return Unauthorized("Invalid or expired reset session.");
-        }
-
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
-        user.PasswordResetToken = null;
-        user.PasswordResetTokenExpiresAt = null;
-
-        await _context.SaveChangesAsync();
-
-        return Ok(new { message = "Password reset successful." });
-#pragma warning restore CS0162
+        return updated == 1
+            ? Ok(new { message = "Password reset successful." })
+            : Unauthorized("Invalid or expired reset session.");
     }
+
+    private static string HashResetToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
     // ----------------------------------------------------------------
     // PROFILE ENDPOINTS (require authenticated user)

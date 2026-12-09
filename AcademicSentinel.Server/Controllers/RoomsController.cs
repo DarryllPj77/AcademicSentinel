@@ -81,7 +81,8 @@ public class RoomsController : ControllerBase
         //   (a) it has been Active for ≥30 s, AND
         //   (b) NO student has a live heartbeat in
         //       _activeStudentConnections for this room, AND
-        //   (c) NO SessionParticipant row exists for this session at all.
+        //   (c) NO SessionParticipant row exists for this session at all, AND
+        //   (d) NO instructor has a fresh heartbeat for this room.
         //
         // (c) is the rejoin-safety guard. Without it, the moment the
         // last connected student dropped, the next /api/rooms/student
@@ -90,7 +91,8 @@ public class RoomsController : ControllerBase
         // even though the instructor still believes the session is
         // running. Closing a session that has real participants is the
         // job of EndExamSession / EndSessionOnDisconnect — not this
-        // best-effort phantom sweep.
+        // best-effort phantom sweep. An instructor waiting for the first
+        // student is still hosting a live session, so preserve it too.
         if (latestIsActive && latest != null
             && (DateTime.UtcNow - latest.StartTime).TotalSeconds > 30)
         {
@@ -107,7 +109,11 @@ public class RoomsController : ControllerBase
             bool anySessionParticipant = !anyLiveStudent && await _context.SessionParticipants
                 .AnyAsync(p => p.RoomId == roomId && p.JoinedAt >= latest.StartTime);
 
-            if (!anyLiveStudent && !anySessionParticipant)
+            var instructorCutoff = DateTime.UtcNow.Subtract(MonitoringHub.TeacherHeartbeatTimeout);
+            bool anyLiveInstructor = MonitoringHub._activeInstructorConnections.Values
+                .Any(connection => connection.RoomId == roomId && connection.LastBeat >= instructorCutoff);
+
+            if (!anyLiveStudent && !anySessionParticipant && !anyLiveInstructor)
             {
                 latest.Status = "Completed";
                 latest.EndTime ??= DateTime.UtcNow;
@@ -161,7 +167,7 @@ public class RoomsController : ControllerBase
 
                 p.ConnectionStatus = "Disconnected";
                 p.DisconnectedAt = DateTime.UtcNow;
-                p.JoinApprovalStatus = null;
+                p.JoinApprovalStatus = "Approved";
                 p.IsCurrentlyActive = false;
                 changed = true;
             }
@@ -610,7 +616,7 @@ public class RoomsController : ControllerBase
 
                 p.ConnectionStatus = "Disconnected";
                 p.DisconnectedAt = DateTime.UtcNow;
-                p.JoinApprovalStatus = null;
+                p.JoinApprovalStatus = "Approved";
                 p.IsCurrentlyActive = false;
 
                 _context.MonitoringEvents.Add(new MonitoringEvent
@@ -708,7 +714,7 @@ public class RoomsController : ControllerBase
 
                 p.ConnectionStatus = "Disconnected";
                 p.DisconnectedAt = DateTime.UtcNow;
-                p.JoinApprovalStatus = null;
+                p.JoinApprovalStatus = "Approved";
                 p.IsCurrentlyActive = false;
 
                 _context.MonitoringEvents.Add(new MonitoringEvent
@@ -824,7 +830,7 @@ public class RoomsController : ControllerBase
         {
             p.ConnectionStatus = "Disconnected";
             p.DisconnectedAt = DateTime.UtcNow;
-            p.JoinApprovalStatus = null;
+            p.JoinApprovalStatus = "Approved";
             p.IsCurrentlyActive = false;
             _context.MonitoringEvents.Add(new MonitoringEvent
             {
@@ -1479,7 +1485,7 @@ public class RoomsController : ControllerBase
             {
                 sp.ConnectionStatus = "Disconnected";
                 sp.DisconnectedAt = DateTime.UtcNow;
-                sp.JoinApprovalStatus = null;
+                sp.JoinApprovalStatus = "Approved";
                 sp.IsCurrentlyActive = false;
             }
             _context.MonitoringEvents.Add(new MonitoringEvent
@@ -1780,7 +1786,7 @@ public class RoomsController : ControllerBase
             && string.Equals(latestParticipant.ConnectionStatus, "Disconnected", StringComparison.OrdinalIgnoreCase)
             && latestParticipant.JoinedAt >= activeSession.StartTime;
 
-        if (isDisconnectedRejoin || isStaleCompleted)
+        if (latestParticipant != null && (isDisconnectedRejoin || isStaleCompleted))
         {
             _logger.LogInformation(
                 "RequestJoinSession: processing manual rejoin for {State} student {StudentId} in room {RoomId}.",

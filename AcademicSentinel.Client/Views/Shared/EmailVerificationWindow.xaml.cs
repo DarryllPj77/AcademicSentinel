@@ -98,9 +98,11 @@ namespace AcademicSentinel.Client.Views.Shared
                     ApiEndpoints.AuthResendVerificationCode,
                     new { Email = TxtEmail.Text });
 
-                // Server returns the same generic message whether the
-                // email exists or not, so we don't try to interpret;
-                // just tell the user we sent and start the cooldown.
+                if (!response.IsSuccessStatusCode)
+                {
+                    SetStatus("Could not resend the code. Please try again later or contact the administrator.", isError: true);
+                    return;
+                }
                 SetStatus("A new code has been sent if the account exists. Check your inbox.", isError: false);
             }
             catch (Exception ex)
@@ -120,7 +122,7 @@ namespace AcademicSentinel.Client.Views.Shared
             if (!_resendCooldownTimer.IsEnabled) _resendCooldownTimer.Start();
         }
 
-        private void ResendCooldownTimer_Tick(object? sender, EventArgs e)
+        private void ResendCooldownTimer_Tick(object sender, EventArgs e)
         {
             _resendCooldownSeconds--;
             if (_resendCooldownSeconds <= 0)

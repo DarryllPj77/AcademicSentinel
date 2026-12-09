@@ -75,7 +75,7 @@ namespace AcademicSentinel.Client.Models
     {
         public int Id { get; set; }
         public string Reason { get; set; } = string.Empty;
-        public string? Status { get; set; }
+        public string Status { get; set; }
     }
 
     // Response shape for /bulk-restore and /bulk-purge.

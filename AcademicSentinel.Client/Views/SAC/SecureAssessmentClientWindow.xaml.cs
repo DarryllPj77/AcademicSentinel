@@ -74,7 +74,6 @@ namespace AcademicSentinel.Client.Views.SAC
         // already routed the student back to the dashboard, so the
         // Closed event (which can fire more than once during teardown)
         // can't pop a second dialog or open a second dashboard window.
-        private bool _disconnectRouted;
 
         // SINGLE terminal-exit guard shared by EVERY path that ends the live
         // exam window (terminal disconnect, ForceDashboardReturn, SessionEnded,
@@ -88,7 +87,6 @@ namespace AcademicSentinel.Client.Views.SAC
         private bool _isPermanentlyDone;
         private bool _isLeaveApproved;
         private bool _isHandlingFailure = false;
-        private bool _isTransitioningState = false;
         private System.Threading.CancellationTokenSource _stateCts;
         private bool _awaitingJoinApproval;
         private int _pendingParticipantId;
@@ -2034,6 +2032,7 @@ namespace AcademicSentinel.Client.Views.SAC
 
         private async Task LeaveSessionSafelyAsync(int studentId)
         {
+            if (_isPermanentlyDone) return;
             _allowClose = true;
             _isPermanentlyDone = true;
             _detectorsRunning = false;
@@ -2337,7 +2336,6 @@ namespace AcademicSentinel.Client.Views.SAC
             // individually) can proceed concurrently.
             _sessionEnded = true;
             _allowClose = true;
-            _disconnectRouted = true;
             System.Diagnostics.Debug.WriteLine($"[SAC terminal] '{source}' claimed terminal state (hideWindow={hideWindow}).");
 
             // Halt detector + timers so nothing is evaluated, queued, or
@@ -2667,7 +2665,7 @@ namespace AcademicSentinel.Client.Views.SAC
             // Forwarded verbatim to SacDetectorRuntime, which splits it
             // into process-name and title-keyword sets used by
             // BehavioralMonitoringService.IsAllowedExceptionApp.
-            public string? AllowedAppsCsv { get; set; }
+            public string AllowedAppsCsv { get; set; }
         }
 
         private class MonitoringEventDto

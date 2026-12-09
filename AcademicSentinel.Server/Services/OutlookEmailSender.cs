@@ -33,6 +33,12 @@ public class OutlookEmailSender : IEmailSender
     private readonly IConfiguration _configuration;
     private readonly ILogger<OutlookEmailSender> _logger;
 
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(_configuration["Email:From"])
+        && !string.IsNullOrWhiteSpace(_configuration["Email:Username"])
+        && !string.IsNullOrWhiteSpace(_configuration["Email:Password"])
+        && !string.IsNullOrWhiteSpace(_configuration["Email:Host"] ?? _configuration["Email:SmtpHost"]);
+
     // ILogger<T> is auto-resolved by the framework — no Program.cs
     // change needed beyond the existing AddTransient<IEmailSender>.
     public OutlookEmailSender(IConfiguration configuration, ILogger<OutlookEmailSender> logger)

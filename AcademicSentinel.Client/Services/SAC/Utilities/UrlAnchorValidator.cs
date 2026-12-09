@@ -98,7 +98,7 @@ namespace AcademicSentinel.Client.Services.SAC.Utilities
         /// is malformed, missing a host, or doesn't match a recognized
         /// platform path shape.
         /// </summary>
-        public static AnchorSpec? BuildAnchor(string teacherUrl)
+        public static AnchorSpec BuildAnchor(string teacherUrl)
         {
             if (!TryParseAbsolute(teacherUrl, out var uri))
                 return null;
