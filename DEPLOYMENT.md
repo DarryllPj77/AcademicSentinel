@@ -3,6 +3,28 @@
 The test stack uses Render Free (one .NET server), Neon Free (PostgreSQL),
 and Cloudinary (images). The Windows WPF client runs on each test computer.
 
+## Current test deployment
+
+- Server: <https://academic-sentinel-testing.onrender.com>
+- Health: <https://academic-sentinel-testing.onrender.com/healthz>
+- Render dashboard: <https://dashboard.render.com/web/srv-dcclqiu8bjmc7381qlog>
+- Neon project: `academic-sentinel-testing` (`small-dawn-05979027`).
+- Deployed server commit: `aebe6e05ba0a05332734cd41fd32f4d38cc1058f`.
+- Windows package: `artifacts/AcademicSentinel-Windows-x64.zip` (generated,
+  ignored by Git). Extract the whole ZIP before launching the executable.
+- Local account instructions:
+  `%LOCALAPPDATA%\AcademicSentinel\Deployment\TEST-ACCOUNTS.txt`.
+  This private file is separate from the distributable package.
+
+Verified on December 9, 2026: Release solution build (zero warnings/errors),
+46 automated tests, 13 PostgreSQL migrations, authenticated instructor and
+two-student API access, rejection of anonymous access and student course
+creation, authenticated WebSocket broadcast through Render, Cloudinary image
+upload to the isolated test folder, and retrieval of the public image.
+The ZIP includes the .NET runtime and contains no deployment secrets or
+test-account passwords. Testing on physically separate computers remains
+the next user acceptance check.
+
 ## Branch and Render service
 
 Use `codex/deploy-render-neon`. Do not merge into or deploy `master`/`main`.
@@ -44,7 +66,7 @@ provider is configured. Never commit account passwords.
 After the public URL is verified, run from PowerShell in the repo:
 
 ```powershell
-.\scripts\Publish-TestClient.ps1 -ServerUrl 'https://YOUR-SERVICE.onrender.com'
+.\scripts\Publish-TestClient.ps1 -ServerUrl 'https://academic-sentinel-testing.onrender.com'
 ```
 
 Send `artifacts/AcademicSentinel-Windows-x64.zip` to each Windows x64 test
@@ -56,7 +78,7 @@ The server can keep running while the original development computer is off.
 `server.json` beside the executable selects the server without recompiling:
 
 ```json
-{"ServerUrl":"https://YOUR-SERVICE.onrender.com"}
+{"ServerUrl":"https://academic-sentinel-testing.onrender.com"}
 ```
 
 `ACADEMIC_SENTINEL_SERVER_URL` overrides that file. Without either setting,
