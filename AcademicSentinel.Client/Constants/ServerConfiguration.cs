@@ -8,9 +8,30 @@ namespace AcademicSentinel.Client.Constants
     {
         public static string LoadBaseUrl()
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "server.json");
+            var locator = Velopack.Locators.VelopackLocator.Current;
+            return LoadBaseUrl(Environment.GetEnvironmentVariable("ACADEMIC_SENTINEL_SERVER_URL"),
+                AppContext.BaseDirectory, locator?.CurrentlyInstalledVersion != null ? locator.RootAppDir : null);
+        }
+
+        internal static string LoadBaseUrl(string environmentUrl, string applicationDirectory, string installationRoot)
+        {
+            if (!string.IsNullOrWhiteSpace(environmentUrl)) return ResolveBaseUrl(environmentUrl, null);
+            var path = Path.Combine(applicationDirectory, "server.json");
+            if (!string.IsNullOrWhiteSpace(installationRoot))
+            {
+                var persistentPath = Path.Combine(installationRoot, "server.json");
+                if (!File.Exists(persistentPath) && File.Exists(path)
+                    && !string.Equals(Path.GetFullPath(path), Path.GetFullPath(persistentPath), StringComparison.OrdinalIgnoreCase))
+                {
+                    // Keep per-install settings outside the versioned binaries replaced by Velopack.
+                    Directory.CreateDirectory(installationRoot);
+                    try { File.Copy(path, persistentPath, overwrite: false); }
+                    catch (IOException) when (File.Exists(persistentPath)) { }
+                }
+                if (File.Exists(persistentPath)) path = persistentPath;
+            }
             return ResolveBaseUrl(
-                Environment.GetEnvironmentVariable("ACADEMIC_SENTINEL_SERVER_URL"),
+                environmentUrl,
                 File.Exists(path) ? File.ReadAllText(path) : null);
         }
 

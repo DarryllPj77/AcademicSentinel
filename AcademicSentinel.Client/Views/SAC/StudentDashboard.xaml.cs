@@ -391,6 +391,8 @@ namespace AcademicSentinel.Client.Views.SAC
                 return;
             }
 
+            if (AcademicSentinel.Client.Services.Updates.InAppUpdateService.IsApplying) return;
+
             // SESSION-READINESS GUARD (crash fix).
             // Opening the SecureAssessmentClientWindow requires a live
             // identity — the SAC immediately uses SessionManager.CurrentUser

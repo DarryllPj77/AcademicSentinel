@@ -7,6 +7,7 @@
     <Grid Margin="28">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Text="An update is available" FontSize="23" FontWeight="SemiBold" Foreground="#1B5E20"/>
@@ -19,12 +20,13 @@
                 </ScrollViewer>
             </StackPanel>
         </Border>
-        <TextBlock Grid.Row="3" TextWrapping="Wrap" Foreground="#616161" LineHeight="20"
-                   Text="Download the ZIP when you're ready. After your session, close Academic Sentinel and extract the new version into a new folder. Your courses and sessions stay on the server."/>
-        <TextBlock x:Name="DownloadStatus" Grid.Row="4" TextWrapping="Wrap" Foreground="#1B5E20" Margin="0,12,0,0"/>
-        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
-            <Button Content="Later" Click="Later_Click" Padding="18,9" Margin="0,0,10,0"/>
-            <Button Content="Download update" Click="Download_Click" Padding="18,9" Background="#1B5E20" Foreground="White"/>
+        <TextBlock x:Name="InstructionsText" Grid.Row="3" TextWrapping="Wrap" Foreground="#616161" LineHeight="20"
+                   Text="Choose Update now to download and verify the new version. When it's ready, restart to install it. Your courses, sessions, and server settings are kept."/>
+        <ProgressBar x:Name="UpdateProgress" Grid.Row="4" Minimum="0" Maximum="100" Height="6" Margin="0,14,0,0" Visibility="Collapsed"/>
+        <TextBlock x:Name="DownloadStatus" Grid.Row="5" TextWrapping="Wrap" Foreground="#1B5E20" Margin="0,12,0,0"/>
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button x:Name="LaterButton" Content="Later" Click="Later_Click" Padding="18,9" Margin="0,0,10,0"/>
+            <Button x:Name="UpdateButton" Content="Update now" Click="Download_Click" Padding="18,9" Background="#1B5E20" Foreground="White"/>
         </StackPanel>
     </Grid>
 </Window>

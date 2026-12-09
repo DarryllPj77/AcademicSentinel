@@ -41,8 +41,10 @@
 
                 <Run FontWeight="Bold">Your Device is Safe:</Run>
                 <LineBreak/>
-                • This application does NOT alter, damage, or affect any files
-                  or settings on your computer
+                • This application does not modify your personal files or
+                  Windows security settings. An app update you approve replaces
+                  Academic Sentinel's own installation files and preserves your
+                  selected server.
                 <LineBreak/>
                 • You may uninstall the application at any time after the
                   session with no consequences

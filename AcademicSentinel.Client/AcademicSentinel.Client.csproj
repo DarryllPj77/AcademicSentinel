@@ -14,11 +14,13 @@
 		<AssemblyTitle>Academic Sentinel</AssemblyTitle>
 		<AssemblyDescription>Live Session Monitoring System</AssemblyDescription>
 		<Company>Your University Name</Company>
-		<Version>1.1.0</Version>
+		<Version>1.2.0</Version>
+		<StartupObject>AcademicSentinel.Client.App</StartupObject>
 	  <UserSecretsId>6f0cd2b3-bcb7-4eb6-8dca-fd8c2c395722</UserSecretsId>
   </PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Velopack" Version="1.2.161" />
 		<PackageReference Include="log4net" Version="3.3.0" />
 		<PackageReference Include="MaterialDesignThemes" Version="5.3.1" />
 		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
@@ -70,6 +72,11 @@
 
 	<ItemGroup>
 		<None Update="server.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ApplicationDefinition Remove="App.xaml" />
+		<Page Include="App.xaml" />
 	</ItemGroup>
 
 </Project>

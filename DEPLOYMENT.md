@@ -10,13 +10,15 @@ and Cloudinary (images). The Windows WPF client runs on each test computer.
 - Render dashboard: <https://dashboard.render.com/web/srv-dcclqiu8bjmc7381qlog>
 - Neon project: `academic-sentinel-testing` (`small-dawn-05979027`).
 - Deployed server commit: `aebe6e05ba0a05332734cd41fd32f4d38cc1058f`.
-- Windows package: `artifacts/AcademicSentinel-Windows-x64.zip` (generated,
-  ignored by Git). Extract the whole ZIP before launching the executable.
+- Windows installer: `artifacts/AcademicSentinel-Setup.exe` (generated,
+  ignored by Git). Run once, then use the Desktop/Start-menu shortcut.
+- Portable alternative: `artifacts/AcademicSentinel-Windows-x64.zip`.
+  Extract the whole ZIP once and run `Academic Sentinel.exe` at its root.
 - Local account instructions:
   `%LOCALAPPDATA%\AcademicSentinel\Deployment\TEST-ACCOUNTS.txt`.
   This private file is separate from the distributable package.
 
-Verified on December 9, 2026: Release solution build (zero warnings/errors),
+Initial server verification on December 9, 2026: Release solution build (zero warnings/errors),
 46 automated tests, 13 PostgreSQL migrations, authenticated instructor and
 two-student API access, rejection of anonymous access and student course
 creation, authenticated WebSocket broadcast through Render, Cloudinary image
@@ -69,13 +71,13 @@ After the public URL is verified, run from PowerShell in the repo:
 .\scripts\Publish-TestClient.ps1 -ServerUrl 'https://academic-sentinel-testing.onrender.com'
 ```
 
-Send `artifacts/AcademicSentinel-Windows-x64.zip` to each Windows x64 test
-computer. Extract the entire folder to a writable location and run
-`AcademicSentinel.exe`. The package includes .NET. The computers need internet
+Send `artifacts/AcademicSentinel-Setup.exe` to each Windows x64 test computer.
+Run it once, then launch Academic Sentinel from its Desktop/Start-menu shortcut.
+The installer includes .NET. The computers need internet
 access, and the instructor and students must select the same course/session.
 The server can keep running while the original development computer is off.
 
-`server.json` beside the executable selects the server without recompiling:
+For a raw development build, `server.json` beside the executable selects the server without recompiling:
 
 ```json
 {"ServerUrl":"https://academic-sentinel-testing.onrender.com"}
@@ -86,6 +88,12 @@ local development continues to use `https://localhost:7123`. To run a local
 source build against the cloud, copy `AcademicSentinel.Client/server.example.json`
 to `AcademicSentinel.Client/server.json` and set the deployed URL. That local
 configuration file is ignored by Git.
+
+Installed and packaged portable copies save the server selection in
+`server.json` in the installation root, outside the versioned `current`
+directory. On first launch the packaged server selection is copied there if
+no saved selection exists. Updates preserve that file. To change a managed
+copy's server, edit the root `server.json` or use the environment override.
 
 ## Test checklist
 
@@ -103,7 +111,7 @@ outside commits. The previously embedded Cloudinary key should be rotated
 in Cloudinary because removing it from the current file does not remove Git
 history; update Render's secret afterward.
 
-## Desktop update notifications
+## Direct desktop updates (1.2.0 and later)
 
 Starting with client **1.1.0**, login and both dashboards show the installed
 version and a **Check for updates** button. The app checks on startup and
@@ -117,12 +125,28 @@ The app reads `academic-sentinel-update.json` from this repository's latest
 published GitHub release. This is a public release asset, avoiding per-client
 GitHub API rate limits and any dependency on the Render server waking up.
 Only the exact project's HTTPS release download links are accepted. The
-manifest records the Windows ZIP's SHA-256 checksum. Downloads open in the
-user's browser; the app never silently installs or restarts during a session.
+manifest records both the portable ZIP and full update package's SHA-256
+checksums. Velopack 1.2.161 handles installation and restart. The app downloads
+the full package internally, verifies SHA-256 after download and again before
+installation, and checks that its ID, version, filename, and feed checksum
+match the published manifest. Feed and package URLs are pinned to one exact
+release. No GitHub credentials are shipped to users.
 
-The original 1.0.0 ZIP predates the checker. **Users must manually install
-1.1.0 once** to receive future notifications. Publish announcements are tied to
-desktop releases, not every Git commit or backend deployment.
+Users choose **Update now** to download with progress, then **Restart and
+install**. The app releases its server login, exits normally, and lets the
+native updater replace the versioned files and restart it. Users sign in again
+afterward. **Cancel download** leaves the running version unchanged. Installation
+is blocked during sessions and while another instance of the same installed
+app is running; it also blocks session entry during the installation handoff.
+Users return to their dashboard/login screen before installing.
+
+**One-time upgrade:** the original 1.0.0 and 1.1.0 copies do not contain a
+direct installer. Run **AcademicSentinel-Setup.exe from release 1.2.0 once**,
+then use the installed shortcut. The 1.2.0 portable ZIP also supports direct
+updates when its root launcher, `current`, and updater files stay together.
+Raw `dotnet run` builds offer the bootstrap installer instead of attempting
+to replace a developer checkout. Publish announcements are tied to desktop
+releases, not every Git commit or backend deployment.
 
 For each future client update:
 
@@ -133,20 +157,28 @@ For each future client update:
 3. Create and review a draft release with the GitHub CLI already signed in:
 
    ```powershell
-   .\scripts\Publish-ClientRelease.ps1 -ReleaseNotesFile '.\release-notes\client-v1.1.0.md'
+   .\scripts\Publish-ClientRelease.ps1 -ReleaseNotesFile '.\release-notes\client-v1.2.0.md'
    ```
 
    This packages the configured server URL, .NET runtime, and new version,
-   creates a checksum manifest, and uploads both to a draft `client-vVERSION`
+   restores the pinned local `vpk` tool, creates a Windows x64 installer,
+   self-updating portable ZIP, full `.nupkg`, `releases.win.json` feed, and
+   checksum manifest, and uploads them to a draft `client-vVERSION`
    release targeting the exact pushed commit. Existing releases are never
    overwritten. Replace the notes path with the new version's notes.
 4. Publish the reviewed release in GitHub and mark it as latest. For a release
    already reviewed before running the command, append `-Publish` to publish
    it immediately. Draft releases do not notify clients.
-5. Users choose **Download update**, finish their session, sign out, close the
-   old app, and extract the new ZIP into a new folder. Preserve `server.json`
-   when using a custom server. Server-side accounts and course data persist.
+5. Managed copies receive the notification and use **Update now → Restart
+   and install**. They do not download/extract a ZIP themselves. Server-side
+   accounts and course data persist, as does the saved server selection.
 
 The release command refuses `main`/`master` and checks that the client source
 and publishing scripts are committed and match the remote branch. Publishing
 the desktop client does not require merging the branch or redeploying Render.
+
+Verified for 1.2.0: 90 automated tests, including cancellation, corrupted and
+tampered packages, downgrade rejection, session deferral, login release before
+handoff, duplicate installations, and persistent settings. A separate isolated
+copy was upgraded through the real UI/native updater from 1.1.99 to 1.2.0;
+file replacement, app restart, and preserved root settings were confirmed.

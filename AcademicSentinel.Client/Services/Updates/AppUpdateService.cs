@@ -13,6 +13,9 @@ public sealed class AppUpdateManifest
     public string ReleaseUrl { get; set; } = "";
     public string ReleaseNotes { get; set; } = "";
     public string Sha256 { get; set; } = "";
+    public string InstallerUrl { get; set; } = "";
+    public string UpdatePackageName { get; set; } = "";
+    public string UpdatePackageSha256 { get; set; } = "";
 }
 
 public enum UpdateCheckStatus { Available, UpToDate, Unavailable }
@@ -23,6 +26,7 @@ public sealed class AppUpdateService : IDisposable
     public const string RepositoryUrl = "https://github.com/DarryllPj77/AcademicSentinel";
     public const string PackageName = "AcademicSentinel-Windows-x64.zip";
     public const string ManifestName = "academic-sentinel-update.json";
+    public const string InstallerName = "AcademicSentinel-Setup.exe";
     public const string ManifestUrl = RepositoryUrl + "/releases/latest/download/" + ManifestName;
     public static Version CurrentVersion => typeof(AppUpdateService).Assembly.GetName().Version ?? new Version(1, 0, 0, 0);
     public static string DisplayVersion => CurrentVersion.ToString(3);
@@ -79,6 +83,15 @@ public sealed class AppUpdateService : IDisposable
     {
         var published = Version.Parse(publishedVersion);
         return Normalize(published) > Normalize(currentVersion);
+    }
+
+    public static void ValidateInstallMetadata(AppUpdateManifest release)
+    {
+        ParseManifest(JsonSerializer.Serialize(release));
+        if (release.InstallerUrl != RepositoryUrl + "/releases/download/client-v" + release.Version + "/" + InstallerName
+            || release.UpdatePackageName != "AcademicSentinel-" + release.Version + "-full.nupkg"
+            || !Regex.IsMatch(release.UpdatePackageSha256 ?? "", @"\A[0-9a-fA-F]{64}\z"))
+            throw new InvalidDataException("This release does not include a valid in-app update package.");
     }
 
     private static Version Normalize(Version version) => new(version.Major, version.Minor,

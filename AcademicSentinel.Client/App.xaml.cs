@@ -9,6 +9,16 @@ namespace AcademicSentinel.Client
     {
         public static UpdateNotificationService Updates { get; private set; }
 
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            // Update/install lifecycle commands must run before WPF or consent UI.
+            Velopack.VelopackApp.Build().Run();
+            var app = new App();
+            app.InitializeComponent();
+            app.Run();
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);

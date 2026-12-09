@@ -233,6 +233,7 @@ namespace AcademicSentinel.Client.Views.IMC
         /// </summary>
         private void BtnRejoinSession_Click(object sender, RoutedEventArgs e)
         {
+            if (AcademicSentinel.Client.Services.Updates.InAppUpdateService.IsApplying) return;
             var liveWindow = new LiveSessionMonitoringWindow(CurrentRoomId, TxtRoomTitle.Text);
             this.Hide();
             liveWindow.Closed += async (_, __) =>
@@ -307,6 +308,7 @@ namespace AcademicSentinel.Client.Views.IMC
             setupWindow.Owner = this;
             if (setupWindow.ShowDialog() == true)
             {
+                if (AcademicSentinel.Client.Services.Updates.InAppUpdateService.IsApplying) return;
                 var liveWindow = new LiveSessionMonitoringWindow(
                     CurrentRoomId,
                     TxtRoomTitle.Text,
@@ -344,7 +346,11 @@ namespace AcademicSentinel.Client.Views.IMC
             FetchRoomStatus();
         }
 
-        private void SessionAction_Click(object sender, RoutedEventArgs e) => new LiveSessionMonitoringWindow(CurrentRoomId, TxtRoomTitle.Text).Show();
+        private void SessionAction_Click(object sender, RoutedEventArgs e)
+        {
+            if (AcademicSentinel.Client.Services.Updates.InAppUpdateService.IsApplying) return;
+            new LiveSessionMonitoringWindow(CurrentRoomId, TxtRoomTitle.Text).Show();
+        }
         private async void BtnGenerateCode_Click(object sender, RoutedEventArgs e) { /* Code Generation Logic */ }
         private async void BtnForceEndStuckSession_Click(object sender, RoutedEventArgs e)
         {

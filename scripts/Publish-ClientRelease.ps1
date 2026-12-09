@@ -11,7 +11,7 @@ Push-Location $repoPath
 try {
     $branch = (git branch --show-current).Trim()
     if (!$branch -or $branch -in @('main', 'master')) { throw 'Publish from a feature/deployment branch, not main or master.' }
-    git diff --quiet HEAD -- AcademicSentinel.Client scripts
+    git diff --quiet HEAD -- AcademicSentinel.Client scripts .config/dotnet-tools.json
     if ($LASTEXITCODE -ne 0) { throw 'Commit client and publishing-script changes before creating a release.' }
     $commit = (git rev-parse HEAD).Trim()
     $remoteRef = @(git ls-remote --heads origin $branch)
@@ -38,7 +38,11 @@ try {
     & (Join-Path $PSScriptRoot 'Publish-TestClient.ps1') -ServerUrl $ServerUrl -OutputDirectory $output -ReleaseNotesFile $notesPath
     $archive = $output + '.zip'
     $manifest = Join-Path $repoPath 'artifacts\academic-sentinel-update.json'
-    gh release create $tag $archive $manifest --target $commit --title "Academic Sentinel $version" --notes-file $notesPath --draft
+    $metadata = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    $installer = Join-Path $repoPath 'artifacts\AcademicSentinel-Setup.exe'
+    $updatePackage = Join-Path $repoPath ('artifacts\' + $metadata.updatePackageName)
+    $feed = Join-Path $repoPath 'artifacts\releases.win.json'
+    gh release create $tag $archive $manifest $installer $updatePackage $feed --target $commit --title "Academic Sentinel $version" --notes-file $notesPath --draft
     if ($LASTEXITCODE -ne 0) { throw 'Release creation/upload failed. Check GitHub before retrying.' }
     if ($Publish) {
         gh release edit $tag --draft=false --latest
