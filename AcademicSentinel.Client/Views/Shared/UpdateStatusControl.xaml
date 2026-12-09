@@ -1,0 +1,10 @@
+<UserControl x:Class="AcademicSentinel.Client.Views.Shared.UpdateStatusControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock x:Name="VersionLabel" Foreground="#757575" FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <Button x:Name="CheckButton" Content="Check for updates" Click="Check_Click"
+                Padding="10,6" FontSize="11" Foreground="#1B5E20" Background="White" BorderBrush="#E0E0E0"
+                ToolTip="Check for a newer version of Academic Sentinel"/>
+    </StackPanel>
+</UserControl>

@@ -102,3 +102,51 @@ Cloudinary uploads use `academicsentinel-testing`, separate from the legacy
 outside commits. The previously embedded Cloudinary key should be rotated
 in Cloudinary because removing it from the current file does not remove Git
 history; update Render's secret afterward.
+
+## Desktop update notifications
+
+Starting with client **1.1.0**, login and both dashboards show the installed
+version and a **Check for updates** button. The app checks on startup and
+every 30 minutes. Network failures retry after five minutes and never block
+authentication or an assessment. Notifications wait while a student exam or
+instructor monitoring window is open, and appear when the user returns to an
+active login/dashboard window. **Later** dismisses that version for the current
+run; users can reopen it with a manual check.
+
+The app reads `academic-sentinel-update.json` from this repository's latest
+published GitHub release. This is a public release asset, avoiding per-client
+GitHub API rate limits and any dependency on the Render server waking up.
+Only the exact project's HTTPS release download links are accepted. The
+manifest records the Windows ZIP's SHA-256 checksum. Downloads open in the
+user's browser; the app never silently installs or restarts during a session.
+
+The original 1.0.0 ZIP predates the checker. **Users must manually install
+1.1.0 once** to receive future notifications. Publish announcements are tied to
+desktop releases, not every Git commit or backend deployment.
+
+For each future client update:
+
+1. Increase `<Version>` in `AcademicSentinel.Client.csproj`, using
+   `major.minor.patch`. Write release notes in `release-notes/`.
+2. Build and test, then commit and push the feature/deployment branch. Keep
+   local `appsettings.json`, private account files, and secrets out of Git.
+3. Create and review a draft release with the GitHub CLI already signed in:
+
+   ```powershell
+   .\scripts\Publish-ClientRelease.ps1 -ReleaseNotesFile '.\release-notes\client-v1.1.0.md'
+   ```
+
+   This packages the configured server URL, .NET runtime, and new version,
+   creates a checksum manifest, and uploads both to a draft `client-vVERSION`
+   release targeting the exact pushed commit. Existing releases are never
+   overwritten. Replace the notes path with the new version's notes.
+4. Publish the reviewed release in GitHub and mark it as latest. For a release
+   already reviewed before running the command, append `-Publish` to publish
+   it immediately. Draft releases do not notify clients.
+5. Users choose **Download update**, finish their session, sign out, close the
+   old app, and extract the new ZIP into a new folder. Preserve `server.json`
+   when using a custom server. Server-side accounts and course data persist.
+
+The release command refuses `main`/`master` and checks that the client source
+and publishing scripts are committed and match the remote branch. Publishing
+the desktop client does not require merging the branch or redeploying Render.

@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+        xmlns:shared="clr-namespace:AcademicSentinel.Client.Views.Shared"
         mc:Ignorable="d"
         Title="Teacher Dashboard - FourCUDA"
         Height="720" Width="1280"
@@ -291,6 +292,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Teacher Dashboard" FontSize="22" FontWeight="Bold" Foreground="{StaticResource FEUGreenBrush}" VerticalAlignment="Center"/>
+                    <shared:UpdateStatusControl Grid.Column="1"/>
                     <!-- Custom Window-Control buttons removed — using the
                          WPF default title-bar chrome instead. -->
                 </Grid>

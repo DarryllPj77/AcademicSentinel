@@ -1,11 +1,14 @@
 ﻿using AcademicSentinel.Client.Constants;
 using AcademicSentinel.Client.Views.Shared;
+using AcademicSentinel.Client.Services.Updates;
 using System.Windows;
 
 namespace AcademicSentinel.Client
 {
     public partial class App : Application
     {
+        public static UpdateNotificationService Updates { get; private set; }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
@@ -39,8 +42,16 @@ namespace AcademicSentinel.Client
             ShutdownMode = ShutdownMode.OnLastWindowClose;
 
             // Add AppMode for separating student and teacher login
+            Updates = new UpdateNotificationService();
             var login = new LoginWindow(AppMode.Role);
             login.Show();
+            Updates.Start();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            Updates?.Dispose();
+            base.OnExit(e);
         }
     }
 }
