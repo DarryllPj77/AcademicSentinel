@@ -29,10 +29,16 @@ the next user acceptance check.
 
 ## Branch and Render service
 
-Use `codex/deploy-render-neon`. Do not merge into or deploy `master`/`main`.
-The root `render.yaml` selects that branch, the Free instance in Singapore,
+The repository's default branch is `master`. Completed deployment and client
+fixes are approved for that branch. The root `render.yaml` selects `master`, the Free instance in Singapore,
 the server Dockerfile, `/healthz`, and manual deployments. The database is
 external; the Blueprint does not create a Render database.
+
+For the existing service, set Settings > Build & Deploy > Branch to `master`
+(or sync its Blueprint from `master`), then choose Manual Deploy > Deploy latest
+commit. Auto-deploy remains disabled. Pushing to GitHub alone does not deploy
+the server. Account migration and email delivery configuration are separate
+tasks; a deployment does not copy local accounts or configure an email sender.
 
 1. Sign in to Render and create a Blueprint from this repository and branch.
 2. Supply `DATABASE_URL` from the Neon test project and `CLOUDINARY_URL` from

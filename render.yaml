@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    branch: codex/deploy-render-neon
+    branch: master
     rootDir: AcademicSentinel.Server
     dockerfilePath: ./Dockerfile
     dockerContext: .
