@@ -893,6 +893,8 @@ namespace AcademicSentinel.Client.Views.SAC
                     return;
                 }
 
+                var changed = await response.Content.ReadFromJsonAsync<UserResponseDto>();
+                if (!string.IsNullOrEmpty(changed?.Token)) SessionManager.JwtToken = changed.Token;
                 MessageBox.Show("Password changed successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
                 TxtCurrentPassword.Clear();
                 TxtNewPassword.Clear();

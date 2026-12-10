@@ -45,9 +45,9 @@ namespace AcademicSentinel.Client.Views.Shared
                 return;
             }
 
-            if (newPassword.Length < 6)
+            if (newPassword.Length < 8)
             {
-                MessageBox.Show("Password must be at least 6 characters.", "Weak Password", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Password must be at least 8 characters.", "Weak Password", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -60,7 +60,7 @@ namespace AcademicSentinel.Client.Views.Shared
             bool success = await _authService.ResetPasswordAsync(_email, newPassword, _resetToken);
             if (!success)
             {
-                MessageBox.Show("Failed to reset password. Please verify your reset session and try again.", "Reset Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(_authService.LastErrorMessage ?? "Failed to reset password. Please verify your reset session and try again.", "Reset Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 

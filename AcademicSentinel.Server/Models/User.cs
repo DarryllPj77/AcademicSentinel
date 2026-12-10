@@ -8,6 +8,8 @@ public class User
     //We now store a Hash, never the real password!
     public string PasswordHash { get; set; } = string.Empty;
     public string Role { get; set; } = "Student";
+    // Stable managed identity; application IDs and course relationships stay unchanged.
+    public string? NeonAuthId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     // Profile image storage

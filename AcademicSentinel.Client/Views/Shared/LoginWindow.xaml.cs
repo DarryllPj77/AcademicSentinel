@@ -143,7 +143,9 @@ namespace AcademicSentinel.Client.Views.Shared
                         return;
                     }
 
-                    MessageBox.Show("Invalid email or password.", "Login Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                    var loginError = _authService.LastErrorMessage;
+                    MessageBox.Show(string.IsNullOrWhiteSpace(loginError) || loginError == "INVALID_CREDENTIALS" ? "Invalid email or password." : loginError,
+                        "Login Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                     ResetLoginButton();
                 }
             }

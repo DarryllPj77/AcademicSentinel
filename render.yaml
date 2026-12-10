@@ -25,3 +25,13 @@ services:
         sync: false
       - key: Cloudinary__Folder
         value: academicsentinel-testing
+      - key: NeonAuth__BaseUrl
+        value: https://ep-noisy-night-bihv774u.neonauth.c-5.ap-southeast-1.aws.neon.tech/academicsentinel/auth
+      - key: NeonAuth__Origin
+        value: https://academic-sentinel-testing.onrender.com
+      - key: Deployment__Mode
+        value: Testing
+      - key: TestAccounts__Enabled
+        value: "true"
+      - key: TestAccounts__AllowedEmails
+        value: teacher@feutech.edu.ph,student@fit.edu.ph,student1@fit.edu.ph,student2@fit.edu.ph,instructor.cloudtest@feutech.edu.ph,student1.cloudtest@fit.edu.ph,student2.cloudtest@fit.edu.ph

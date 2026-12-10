@@ -14,7 +14,7 @@
 		<AssemblyTitle>Academic Sentinel</AssemblyTitle>
 		<AssemblyDescription>Live Session Monitoring System</AssemblyDescription>
 		<Company>Your University Name</Company>
-		<Version>1.2.1</Version>
+		<Version>1.2.2</Version>
 		<StartupObject>AcademicSentinel.Client.App</StartupObject>
 	  <UserSecretsId>6f0cd2b3-bcb7-4eb6-8dca-fd8c2c395722</UserSecretsId>
   </PropertyGroup>

@@ -12,29 +12,36 @@ using System.Net.Mail;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace AcademicSentinel.Server.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class AuthController : ControllerBase
+public partial class AuthController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly IConfiguration _configuration;
     private readonly IEmailSender _emailSender;
     private readonly ILogger<AuthController> _logger;
+    private readonly INeonAuthService? _neon;
+    private readonly IDataProtectionProvider? _protection;
 
-    public AuthController(AppDbContext context, IConfiguration configuration, IEmailSender emailSender, ILogger<AuthController> logger)
+    public AuthController(AppDbContext context, IConfiguration configuration, IEmailSender emailSender, ILogger<AuthController> logger,
+        INeonAuthService? neon = null, IDataProtectionProvider? protection = null)
     {
         _context = context;
         _configuration = configuration;
         _emailSender = emailSender;
         _logger = logger;
+        _neon = neon;
+        _protection = protection;
     }
 
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] UserLoginDto loginDto)
     {
+        if (_neon?.Enabled == true && !IsDummyEmail(NormalizeEmail(loginDto.Email))) return await NeonLoginAsync(loginDto);
         var normalizedEmail = NormalizeEmail(loginDto.Email);
         if (string.IsNullOrWhiteSpace(normalizedEmail))
         {
@@ -42,6 +49,9 @@ public class AuthController : ControllerBase
         }
 
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
+
+        if (user?.NeonAuthId is not null)
+            return StatusCode(503, new { message = "Neon Auth must be configured to sign in to this account." });
 
         if (user == null || !BCrypt.Net.BCrypt.Verify(loginDto.Password, user.PasswordHash))
         {
@@ -57,6 +67,11 @@ public class AuthController : ControllerBase
             });
         }
 
+        return await CompleteLoginAsync(user, loginDto);
+    }
+
+    private async Task<IActionResult> CompleteLoginAsync(Models.User user, UserLoginDto loginDto, string? neonCookie = null)
+    {
         // ============================================================
         // SINGLE-DEVICE SESSION LOCK (HARDWARE-BOUND)
         // ============================================================
@@ -131,6 +146,12 @@ public class AuthController : ControllerBase
 
         var authSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!));
 
+        if (neonCookie is not null)
+        {
+            authClaims.Add(new Claim("neon_subject", user.NeonAuthId!));
+            authClaims.Add(new Claim("neon_session", _protection!.CreateProtector("AcademicSentinel.NeonSession.v1").Protect(neonCookie)));
+        }
+
         var token = new JwtSecurityToken(
             issuer: _configuration["Jwt:Issuer"],
             audience: _configuration["Jwt:Audience"],
@@ -179,6 +200,8 @@ public class AuthController : ControllerBase
         var user = await _context.Users.FindAsync(userId);
         if (user != null)
         {
+            if (_neon?.Enabled == true && NeonCookie() is { } cookie)
+                await _neon.PostAsync("sign-out", new { }, cookie);
             user.IsLoggedIn      = false;
             user.CurrentDeviceId = null;   // release the hardware binding
             await _context.SaveChangesAsync();
@@ -205,6 +228,8 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] UserRegisterDto registerDto)
     {
+        if (IsDummyEmail(NormalizeEmail(registerDto.Email))) return await RegisterDummyAsync(registerDto);
+        if (_neon?.Enabled == true) return await NeonRegisterAsync(registerDto);
         if (string.IsNullOrWhiteSpace(registerDto.FullName))
             return BadRequest("Full name is required.");
 
@@ -258,6 +283,10 @@ public class AuthController : ControllerBase
     [HttpPost("verify-email-code")]
     public async Task<IActionResult> VerifyEmailCode([FromBody] VerifyEmailCodeRequestDto dto)
     {
+        if (IsDummyEmail(NormalizeEmail(dto.Email)))
+            return await _context.Users.AnyAsync(user => user.Email == NormalizeEmail(dto.Email) && user.NeonAuthId == null && user.IsEmailVerified)
+                ? Ok(new { success = true, message = "This dummy account is ready. Sign in to continue." }) : Unauthorized("Test account not found.");
+        if (_neon?.Enabled == true) return await NeonVerifyEmailAsync(dto);
         var normalizedEmail = NormalizeEmail(dto?.Email);
         if (string.IsNullOrWhiteSpace(normalizedEmail) || string.IsNullOrWhiteSpace(dto?.Code))
         {
@@ -316,6 +345,8 @@ public class AuthController : ControllerBase
     [HttpPost("resend-verification-code")]
     public async Task<IActionResult> ResendVerificationCode([FromBody] ResendVerificationCodeRequestDto dto)
     {
+        if (IsDummyEmail(NormalizeEmail(dto.Email))) return Ok(new { message = "Dummy accounts do not require inbox verification." });
+        if (_neon?.Enabled == true) return await NeonResendAsync(dto);
         var normalizedEmail = NormalizeEmail(dto?.Email);
         if (string.IsNullOrWhiteSpace(normalizedEmail))
         {
@@ -371,6 +402,8 @@ public class AuthController : ControllerBase
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto dto)
     {
+        if (IsDummyEmail(NormalizeEmail(dto.Email))) return await ForgotDummyAsync(dto);
+        if (_neon?.Enabled == true) return await NeonForgotAsync(dto);
         var email = NormalizeEmail(dto.Email);
         if (string.IsNullOrWhiteSpace(email))
             return BadRequest("Email is required.");
@@ -409,6 +442,7 @@ public class AuthController : ControllerBase
     [HttpPost("verify-reset-code")]
     public async Task<IActionResult> VerifyResetCode([FromBody] VerifyResetCodeRequestDto dto)
     {
+        if (_neon?.Enabled == true && !IsDummyEmail(NormalizeEmail(dto.Email))) return await NeonVerifyResetAsync(dto);
         var normalizedEmail = NormalizeEmail(dto.Email);
         if (string.IsNullOrWhiteSpace(normalizedEmail) || string.IsNullOrWhiteSpace(dto.Code))
         {
@@ -500,6 +534,7 @@ public class AuthController : ControllerBase
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequestDto dto)
     {
+        if (_neon?.Enabled == true && !IsDummyEmail(NormalizeEmail(dto.Email))) return await NeonResetAsync(dto);
         var normalizedEmail = NormalizeEmail(dto.Email);
         if (string.IsNullOrWhiteSpace(normalizedEmail) || string.IsNullOrWhiteSpace(dto.NewPassword) || string.IsNullOrWhiteSpace(dto.ResetToken))
         {
@@ -583,6 +618,8 @@ public class AuthController : ControllerBase
         {
             bool taken = await _context.Users.AnyAsync(u => u.Email == normalizedEmail && u.Id != user.Id);
             if (taken) return BadRequest("That email address is already in use.");
+            if (IsDummyEmail(user.Email)) return BadRequest("Dummy test account email addresses are fixed. Create a real account to use another address.");
+            if (_neon?.Enabled == true) return BadRequest("Neon Auth does not currently support self-service login email changes. Your login email was not changed.");
         }
 
         user.FullName = dto.FullName.Trim();
@@ -607,6 +644,8 @@ public class AuthController : ControllerBase
     [HttpPost("change-password")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
     {
+        var currentEmail = GetCurrentUserId() is { } currentId ? await _context.Users.Where(user => user.Id == currentId).Select(user => user.Email).SingleOrDefaultAsync() : null;
+        if (_neon?.Enabled == true && !IsDummyEmail(currentEmail)) return await NeonChangePasswordAsync(dto);
         var userId = GetCurrentUserId();
         if (userId == null) return Unauthorized();
 

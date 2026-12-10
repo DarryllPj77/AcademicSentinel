@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Microsoft.OpenApi.Models;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -79,6 +80,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     context.Token = accessToken;
                 }
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                var validator = context.HttpContext.RequestServices.GetRequiredService<NeonSessionValidator>();
+                if (!await validator.ValidateAsync(context.Principal!))
+                    context.Fail("This session has ended. Sign in again.");
             }
         };
     });
@@ -242,6 +249,11 @@ builder.WebHost.ConfigureKestrel(serverOptions =>
 });
 
 builder.Services.AddTransient<IEmailSender, OutlookEmailSender>();
+builder.Services.AddDataProtection().SetApplicationName("AcademicSentinel");
+builder.Services.AddHttpClient<INeonAuthService, NeonAuthService>(client => client.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
+    .RedactLoggedHeaders(new[] { "Cookie", "Set-Cookie", "Authorization" });
+builder.Services.AddScoped<NeonSessionValidator>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options

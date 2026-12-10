@@ -25,6 +25,7 @@ namespace AcademicSentinel.Client.Views.Shared
         {
             InitializeComponent();
             TxtEmail.Text = email ?? string.Empty;
+            Closed += (_, _) => { _resendCooldownTimer.Stop(); _http.Dispose(); };
 
             _resendCooldownTimer.Tick += ResendCooldownTimer_Tick;
             // Disable resend for the first 30 s — the user JUST received
@@ -74,7 +75,7 @@ namespace AcademicSentinel.Client.Views.Shared
                 string body = await response.Content.ReadAsStringAsync();
                 SetStatus(string.IsNullOrWhiteSpace(body)
                     ? "Invalid or expired verification code."
-                    : body.Trim('"'), isError: true);
+                    : Services.AuthService.ServerMessage(body, "Invalid or expired verification code."), isError: true);
             }
             catch (Exception ex)
             {

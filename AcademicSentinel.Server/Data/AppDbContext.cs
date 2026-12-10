@@ -19,4 +19,9 @@ public class AppDbContext : DbContext
     public DbSet<RiskSummary> RiskSummaries { get; set; }
     public DbSet<ExamSession> ExamSessions { get; set; }
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>().HasIndex(user => user.NeonAuthId).IsUnique();
+    }
+
 }

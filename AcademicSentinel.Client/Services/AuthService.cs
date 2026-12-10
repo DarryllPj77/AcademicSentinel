@@ -11,6 +11,21 @@ namespace AcademicSentinel.Client.Services
     {
         private readonly HttpClient _httpClient;
         public string LastErrorMessage { get; set; }
+        public bool RegistrationRequiresVerification { get; private set; } = true;
+        public string TestAccountResetHint { get; private set; }
+
+        internal static string ServerMessage(string body, string fallback)
+        {
+            try
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(body);
+                if (json.RootElement.ValueKind == System.Text.Json.JsonValueKind.String) return json.RootElement.GetString();
+                if (json.RootElement.TryGetProperty("message", out var message) && message.ValueKind == System.Text.Json.JsonValueKind.String) return message.GetString();
+            }
+            catch (System.Text.Json.JsonException) { }
+            catch (InvalidOperationException) { }
+            return string.IsNullOrWhiteSpace(body) || body.StartsWith("{") || body.StartsWith("<") ? fallback : body;
+        }
 
         public AuthService()
         {
@@ -22,12 +37,18 @@ namespace AcademicSentinel.Client.Services
         public async Task<bool> RegisterAsync(UserRegisterDto registerData)
         {
             LastErrorMessage = null;
+            RegistrationRequiresVerification = true;
             try
             {
                 // Hits the /api/auth/register endpoint we just created
                 var response = await _httpClient.PostAsJsonAsync(ApiEndpoints.AuthRegister, registerData);
                 if (response.IsSuccessStatusCode)
+                {
+                    using var result = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                    RegistrationRequiresVerification = !result.RootElement.TryGetProperty("requiresVerification", out var required)
+                        || required.ValueKind != System.Text.Json.JsonValueKind.False;
                     return true;
+                }
 
                 // Surface the real server reason so the UI can show
                 // "domain not allowed" vs "email already registered" vs
@@ -37,7 +58,7 @@ namespace AcademicSentinel.Client.Services
                     var body = await response.Content.ReadAsStringAsync();
                     LastErrorMessage = string.IsNullOrWhiteSpace(body)
                         ? $"Server returned {(int)response.StatusCode} {response.StatusCode}."
-                        : body;
+                        : ServerMessage(body, "Registration is unavailable. Please try again shortly.");
                 }
                 catch
                 {
@@ -123,7 +144,8 @@ namespace AcademicSentinel.Client.Services
                     return false;
                 }
 
-                LastErrorMessage = "INVALID_CREDENTIALS";
+                LastErrorMessage = response.StatusCode == System.Net.HttpStatusCode.Unauthorized ? "INVALID_CREDENTIALS"
+                    : ServerMessage(await response.Content.ReadAsStringAsync(), "Sign-in is unavailable. Please try again shortly.");
                 return false;
             }
             catch (Exception ex)
@@ -135,6 +157,7 @@ namespace AcademicSentinel.Client.Services
 
         public async Task<bool> RequestPasswordResetCodeAsync(string email)
         {
+            TestAccountResetHint = null;
             try
             {
                 var request = new ForgotPasswordRequestDto { Email = email };
@@ -145,7 +168,7 @@ namespace AcademicSentinel.Client.Services
                     try
                     {
                         var errorContent = await response.Content.ReadAsStringAsync();
-                        LastErrorMessage = $"Server error ({response.StatusCode}): {errorContent}";
+                        LastErrorMessage = ServerMessage(errorContent, "Could not request a password reset. Please try again shortly.");
                     }
                     catch
                     {
@@ -154,6 +177,9 @@ namespace AcademicSentinel.Client.Services
                     return false;
                 }
 
+                using var result = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                if (result.RootElement.TryGetProperty("testAccount", out var testAccount) && testAccount.ValueKind == System.Text.Json.JsonValueKind.True)
+                    TestAccountResetHint = result.RootElement.GetProperty("message").GetString();
                 LastErrorMessage = null;
                 return true;
             }
@@ -211,6 +237,7 @@ namespace AcademicSentinel.Client.Services
                 };
 
                 var response = await _httpClient.PostAsJsonAsync(ApiEndpoints.AuthResetPassword, request);
+                LastErrorMessage = response.IsSuccessStatusCode ? null : ServerMessage(await response.Content.ReadAsStringAsync(), "The reset session is invalid or expired. Request a new code.");
                 return response.IsSuccessStatusCode;
             }
             catch

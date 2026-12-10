@@ -17,7 +17,7 @@ namespace AcademicSentinel.Server.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.5")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -356,6 +356,9 @@ namespace AcademicSentinel.Server.Migrations
                     b.Property<DateTime?>("LastVerificationCodeSentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("NeonAuthId")
+                        .HasColumnType("text");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text");
@@ -395,6 +398,9 @@ namespace AcademicSentinel.Server.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("NeonAuthId")
+                        .IsUnique();
 
                     b.ToTable("Users");
                 });

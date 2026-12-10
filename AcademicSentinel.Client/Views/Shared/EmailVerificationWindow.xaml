@@ -27,7 +27,7 @@
                            Foreground="#1B5E20" VerticalAlignment="Center"/>
             </DockPanel>
 
-            <TextBlock Text="We sent a 6-digit verification code to your institutional email. Enter it below to finish creating your account."
+            <TextBlock Text="We sent a 6-digit verification code to your email. Enter it below to finish creating your account."
                        FontSize="12" Foreground="#616161"
                        TextWrapping="Wrap" Margin="0,0,0,16"/>
 

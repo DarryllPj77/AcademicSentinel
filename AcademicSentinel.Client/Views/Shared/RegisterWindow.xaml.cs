@@ -79,9 +79,9 @@ namespace AcademicSentinel.Client.Views.Shared
                 return;
             }
 
-            if (password.Length < 6)
+            if (password.Length < 8)
             {
-                MessageBox.Show("Password must be at least 6 characters long.", "Weak Password", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Password must be at least 8 characters long.", "Weak Password", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -107,7 +107,13 @@ namespace AcademicSentinel.Client.Views.Shared
 
             if (isSuccess)
             {
-                new EmailVerificationWindow(email).Show();
+                if (_authService.RegistrationRequiresVerification)
+                    new EmailVerificationWindow(email).Show();
+                else
+                {
+                    MessageBox.Show("Dummy test account created. You can sign in without a real inbox.", "Test Account", MessageBoxButton.OK, MessageBoxImage.Information);
+                    new LoginWindow().Show();
+                }
                 this.Close();
             }
             else

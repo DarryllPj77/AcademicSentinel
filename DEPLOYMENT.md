@@ -37,8 +37,8 @@ external; the Blueprint does not create a Render database.
 For the existing service, set Settings > Build & Deploy > Branch to `master`
 (or sync its Blueprint from `master`), then choose Manual Deploy > Deploy latest
 commit. Auto-deploy remains disabled. Pushing to GitHub alone does not deploy
-the server. Account migration and email delivery configuration are separate
-tasks; a deployment does not copy local accounts or configure an email sender.
+the server. A deployment does not copy local database accounts; that remains
+a separate data migration task.
 
 1. Sign in to Render and create a Blueprint from this repository and branch.
 2. Supply `DATABASE_URL` from the Neon test project and `CLOUDINARY_URL` from
@@ -63,11 +63,46 @@ using this for real exams. Free plan usage quotas still apply.
 ## Accounts and email
 
 Use separate instructor and student test accounts on different computers.
-Registration verification and password reset still require email delivery.
-Render Free blocks SMTP ports 25, 465, and 587, so the existing SMTP sender
-cannot deliver mail there. This deployment does not disable verification or
-expose codes. Use separately provisioned test accounts until an HTTPS email
-provider is configured. Never commit account passwords.
+The shared testing deployment uses Neon Auth (managed Better Auth) over HTTPS,
+with the built-in shared sender `auth@mail.myneon.app`. No SMTP password or
+custom domain is needed for this testing setup. Set `NeonAuth__BaseUrl` and
+`NeonAuth__Origin` to the values in `render.yaml`, or sync the Blueprint.
+Neon Auth is enabled on database `academicsentinel`, branch `testing`. Email
+sign-up and password login are enabled; verification is required using OTP
+codes; automatic sign-in after verification is disabled; password resets revoke
+all Neon sessions. The allowed origin is the public Render URL.
+
+Real registrations require an inbox verification code. Teacher roles derive
+from verified `@feutech.edu.ph` addresses; students use `@fit.edu.ph` or Gmail.
+Neon manages credentials; the application retains its numeric user IDs, roles,
+course ownership, single-device locks and JWT/SignalR contracts. Each managed
+JWT request checks its encrypted Neon session; revocation and password reset
+invalidate old bridge tokens. A password change refreshes this device's token.
+Neon currently disables self-service login-email changes on this managed
+project. The server rejects those changes without altering the login identity;
+profile names and images remain editable. Installed 1.2.0/1.2.1 clients can
+register and log in, but should update before changing their password.
+
+For legacy cloud identities, a first successful old-password check starts Neon
+sign-up and sends a verification code; no session is issued until verified.
+Existing IDs and roles are preserved. An 8-character minimum applies in Neon;
+legacy users with shorter passwords can register the same email with a longer
+password and verify ownership. Local-only accounts are not copied automatically.
+
+Dummy identities are a deliberate testing exception: `Deployment__Mode=Testing`,
+`TestAccounts__Enabled=true`, and an exact comma-separated email allowlist must
+all be configured. See `render.yaml` for the approved addresses. This includes
+`teacher@feutech.edu.ph`, `student@fit.edu.ph`, `student1@fit.edu.ph`,
+`student2@fit.edu.ph` and the original three `.cloudtest` accounts. They use the
+existing BCrypt account flow, need no inbox, and use public reset code `000000`
+with expiry and attempt limits. Arbitrary dummy emails are not auto-approved.
+They cannot change their login email. Disable this exception for real use.
+
+Neon's shared sender is intended for development/testing; institutional filters
+or Gmail may flag it. Use a dedicated provider before production. On Render,
+Data Protection keys are ephemeral: a server replacement can require users to
+sign in again or restart an in-progress password reset. Keys and protected
+sessions are never distributed in the Windows installer. Never commit passwords.
 
 ## Windows test package
 

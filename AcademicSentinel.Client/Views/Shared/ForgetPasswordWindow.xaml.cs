@@ -59,6 +59,8 @@ namespace AcademicSentinel.Client.Views.Shared
                 return;
             }
 
+            if (!string.IsNullOrWhiteSpace(_authService.TestAccountResetHint))
+                MessageBox.Show(_authService.TestAccountResetHint, "Dummy Test Account", MessageBoxButton.OK, MessageBoxImage.Information);
             new ForgetPasswordWindowCodeVerification(email).Show();
             Close();
         }
