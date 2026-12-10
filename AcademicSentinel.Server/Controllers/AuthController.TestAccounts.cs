@@ -9,6 +9,11 @@ public partial class AuthController
 {
     private bool IsDummyEmail(string? email) => new TestAccountPolicy(_configuration).Allows(email);
 
+    private async Task<bool> UsesDummyAccountAsync(string? email) => IsDummyEmail(email)
+        // An already verified managed identity must never be downgraded to a
+        // dummy password/reset flow just because its address matches a pattern.
+        && !await _context.Users.AnyAsync(user => user.Email == email && user.NeonAuthId != null);
+
     private async Task<IActionResult> RegisterDummyAsync(UserRegisterDto dto)
     {
         var email = NormalizeEmail(dto.Email)!;
@@ -40,6 +45,6 @@ public partial class AuthController
             user.PasswordResetTokenExpiresAt = null;
             await _context.SaveChangesAsync();
         }
-        return Ok(new { message = "For this allowlisted dummy account, use test reset code 000000. No email is sent.", testAccount = true });
+        return Ok(new { message = "For this dummy test account, use test reset code 000000. No email is sent.", testAccount = true });
     }
 }

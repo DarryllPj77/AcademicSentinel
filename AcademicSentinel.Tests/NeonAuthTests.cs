@@ -210,9 +210,15 @@ public sealed class NeonAuthTests : IAsyncLifetime
     [Theory]
     [InlineData("teacher@feutech.edu.ph", "Instructor")]
     [InlineData("student@fit.edu.ph", "Student")]
+    [InlineData("teacher1@feutech.edu.ph", "Instructor")]
+    [InlineData("teacher_12@feutech.edu.ph", "Instructor")]
+    [InlineData("instructor-3@feutech.edu.ph", "Instructor")]
+    [InlineData("student37@fit.edu.ph", "Student")]
+    [InlineData("student.4@fit.edu.ph", "Student")]
     public async Task Explicit_dummy_accounts_work_without_neon_or_a_real_mailbox(string email, string role)
     {
-        Assert.IsType<OkObjectResult>(await _auth.Register(Registration(email)));
+        var registered = Assert.IsType<OkObjectResult>(await _auth.Register(Registration(email)));
+        Assert.False(JsonSerializer.SerializeToElement(registered.Value).GetProperty("requiresVerification").GetBoolean());
         var user = await _db.Users.SingleAsync(); Assert.True(user.IsEmailVerified); Assert.Null(user.NeonAuthId); Assert.Equal(role, user.Role);
         Assert.IsType<OkObjectResult>(await _auth.Login(new() { Email = email, Password = "Password123!", DeviceId = "test-pc" }));
         Assert.IsType<OkObjectResult>(await _auth.ForgotPassword(new() { Email = email }));
@@ -220,6 +226,26 @@ public sealed class NeonAuthTests : IAsyncLifetime
         var ticket = Assert.IsType<VerifyResetCodeResponseDto>(verified.Value).ResetToken;
         Assert.IsType<OkObjectResult>(await _auth.ResetPassword(new() { Email = email, NewPassword = "Changed123!", ResetToken = ticket }));
         Assert.Empty(_neon.Calls);
+    }
+
+    [Fact]
+    public async Task An_existing_managed_teacher_identity_keeps_neon_login_and_reset_protection()
+    {
+        var user = await Seed("teacher1@feutech.edu.ph");
+        _neon.Next = (route, _) => route switch
+        {
+            "sign-in/email" => Identity(user.Email),
+            "email-otp/request-password-reset" => Success(),
+            _ => new() { Status = 401, Code = "INVALID_OTP" }
+        };
+        Assert.IsType<OkObjectResult>(await _auth.Login(new() { Email = user.Email, Password = "Password123!", DeviceId = "pc-1" }));
+        Assert.Contains(_neon.Calls, call => call.Route == "sign-in/email");
+        Assert.IsType<OkObjectResult>(await _auth.ForgotPassword(new() { Email = user.Email }));
+        Assert.Contains(_neon.Calls, call => call.Route == "email-otp/request-password-reset");
+        Assert.Equal(401, Assert.IsType<ObjectResult>(await _auth.VerifyResetCode(new() { Email = user.Email, Code = "000000" })).StatusCode);
+        Assert.Null(user.PasswordResetCodeHash);
+        Assert.IsType<ConflictObjectResult>(await _auth.Register(Registration(user.Email)));
+        Assert.Equal("neon-user", user.NeonAuthId);
     }
 
     [Theory]

@@ -89,13 +89,28 @@ Existing IDs and roles are preserved. An 8-character minimum applies in Neon;
 legacy users with shorter passwords can register the same email with a longer
 password and verify ownership. Local-only accounts are not copied automatically.
 
-Dummy identities are a deliberate testing exception: `Deployment__Mode=Testing`,
-`TestAccounts__Enabled=true`, and an exact comma-separated email allowlist must
-all be configured. See `render.yaml` for the approved addresses. This includes
+Dummy identities are a deliberate testing exception: `Deployment__Mode=Testing`
+and `TestAccounts__Enabled=true` must both be configured. Reserved teacher and
+student names work without adding each address to a list:
+
+- `teacher@feutech.edu.ph` or `instructor@feutech.edu.ph`, optionally followed
+  by numbers before `@`, with an optional `.`, `_`, or `-` before the numbers
+  (for example `teacher1@feutech.edu.ph` and `teacher_12@feutech.edu.ph`).
+- `student@fit.edu.ph`, with the same optional numeric suffix
+  (for example `student37@fit.edu.ph` and `student-2@fit.edu.ph`).
+
+Gmail and other names still require Neon verification. Existing linked Neon
+identities always retain managed login/reset protection, even if their names
+match a dummy pattern. A pending Neon signup without an application profile
+can be registered again through the dummy flow; no Neon identity is deleted.
+
+The optional `TestAccounts__AllowedEmails` list preserves additional explicit
+fixtures. See `render.yaml` for those addresses. Existing examples include
 `teacher@feutech.edu.ph`, `student@fit.edu.ph`, `student1@fit.edu.ph`,
 `student2@fit.edu.ph` and the original three `.cloudtest` accounts. They use the
 existing BCrypt account flow, need no inbox, and use public reset code `000000`
-with expiry and attempt limits. Arbitrary dummy emails are not auto-approved.
+with expiry and attempt limits. Addresses outside the naming rules and optional
+explicit list are not auto-approved.
 They cannot change their login email. Disable this exception for real use.
 
 Neon's shared sender is intended for development/testing; institutional filters
